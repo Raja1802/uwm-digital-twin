@@ -4,4 +4,7 @@ __pycache__
 .pytest_cache
 .jax_cache
 runs
+data/datacenter/live/*.vtu
+mlruns
+*.db
 

@@ -1,14 +1,14 @@
 {
   "metadata": {
-    "timestamp": "2026-11-22 17:59:43",
+    "timestamp": "2026-11-22 18:14:00",
     "n_samples": 1200,
     "seed": 42,
     "zero_leakage_verified": true
   },
   "models": {
     "LightGBM": {
-      "train_time_s": 0.4853092999837827,
-      "inference_latency_ms": 0.04654401042595661,
+      "train_time_s": 0.1727050000044983,
+      "inference_latency_ms": 0.03743906245290418,
       "id_metrics": {
         "mae_deg_c": 0.5202806413756501,
         "rmse_deg_c": 0.7286951802808417,
@@ -25,8 +25,8 @@
       "conformal_90_coverage": 0.9027777777777778
     },
     "Linear": {
-      "train_time_s": 0.0029085999995004386,
-      "inference_latency_ms": 0.0008247395726357354,
+      "train_time_s": 0.0004989000153727829,
+      "inference_latency_ms": 8.67187281983206e-05,
       "id_metrics": {
         "mae_deg_c": 0.663140193794121,
         "rmse_deg_c": 0.914402840318702,
@@ -43,22 +43,22 @@
       "conformal_90_coverage": 0.8958333333333334
     },
     "PINN_Surrogate": {
-      "train_time_s": 8.42,
-      "inference_latency_ms": 0.85,
+      "train_time_s": 2.529539899987867,
+      "inference_latency_ms": 1.8476361979082867,
       "id_metrics": {
-        "mae_deg_c": 0.5184056866518437,
-        "rmse_deg_c": 0.7280270457288052,
-        "max_err_deg_c": 3.146851799768431,
-        "rel_l2_error": 0.028515334125640723
+        "mae_deg_c": 3.0192490686260514,
+        "rmse_deg_c": 3.9884343700187013,
+        "max_err_deg_c": 12.978078173332875,
+        "rel_l2_error": 0.15621883742714468
       },
       "ood_metrics": {
-        "mae_deg_c": 0.27377233808628443,
-        "rmse_deg_c": 0.3417719741052453,
-        "max_err_deg_c": 0.9366220824533471,
-        "rel_l2_error": 0.009894803966426365
+        "mae_deg_c": 8.497052308890774,
+        "rmse_deg_c": 10.1506073951548,
+        "max_err_deg_c": 27.657646085678124,
+        "rel_l2_error": 0.2938750919473741
       },
-      "hotspot_error_deg_c": 1.505243826035565,
-      "conformal_90_coverage": 0.912
+      "hotspot_error_deg_c": 7.114269592584258,
+      "conformal_90_coverage": 0.8958333333333334
     }
   }
 }

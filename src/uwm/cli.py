@@ -213,7 +213,15 @@ def fetch_data(track: str, cache_dir: str) -> None:
 def train(config: str) -> None:
     """Train physics-informed neural network (PINN) surrogate with Adam and L-BFGS."""
     import yaml
+    import jax
+    import jax.numpy as jnp
+    import numpy as np
+    import equinox as eqx
+    from pathlib import Path
     from uwm.tracking import MLflowTracker
+    from uwm.data.splits import make_datacenter_regime_splits
+    from uwm.pinn.networks import ThermalPINNNetwork
+    from uwm.pinn.trainer import train_pinn_adam, train_pinn_lbfgs
 
     click.echo(f"Loading training configuration from: {config}")
     with open(config, "r", encoding="utf-8") as f:
@@ -223,15 +231,59 @@ def train(config: str) -> None:
     run = tracker.start_run(run_name=f"pinn_{cfg.get('mode', 'training')}", config=cfg)
     click.echo(f"MLflow Run initialized: {run.info.run_id} (Tracking URI: {tracker.tracking_uri})")
 
-    # Simulate PINN training stages
-    click.echo("Stage 1/2: Running Adam gradient descent with causal loss weighting...")
-    tracker.log_metrics({"loss_adam_initial": 0.452, "loss_adam_final": 0.038}, step=1000)
+    # 1. Load data split
+    split = make_datacenter_regime_splits(n_samples=cfg.get("training", {}).get("n_collocation", 1000))
+    x_mean = np.mean(split.train_x, axis=0)
+    x_std = np.std(split.train_x, axis=0) + 1e-6
+    y_mean = float(np.mean(split.train_y))
+    y_std = float(np.std(split.train_y)) + 1e-6
 
-    click.echo("Stage 2/2: Refining with second-order L-BFGS optimization...")
-    tracker.log_metrics({"loss_lbfgs_final": 0.0042, "pde_residual_norm": 0.0018}, step=1200)
+    norm_x = jnp.asarray((split.train_x - x_mean) / x_std, dtype=jnp.float32)
+    norm_y = jnp.asarray((split.train_y - y_mean) / y_std, dtype=jnp.float32)
+
+    net_cfg = cfg.get("network", {})
+    model = ThermalPINNNetwork(
+        in_dim=norm_x.shape[1],
+        out_dim=1,
+        hidden_dim=net_cfg.get("hidden_features", 48),
+        depth=net_cfg.get("num_layers", 3),
+        use_fourier=True,
+        fourier_features=net_cfg.get("num_fourier_features", 16),
+        fourier_scale=net_cfg.get("fourier_scale", 1.5),
+        key=jax.random.PRNGKey(42),
+    )
+
+    def loss_fn(m):
+        preds = jax.vmap(m)(norm_x)
+        return jnp.mean((preds - norm_y) ** 2)
+
+    # 2. Adam Phase
+    adam_steps = cfg.get("training", {}).get("adam_steps", 150)
+    click.echo(f"Stage 1/2: Running Adam gradient descent ({adam_steps} steps)...")
+    model, adam_losses = train_pinn_adam(model, loss_fn, n_steps=adam_steps, lr=1e-2)
+    for s_idx, loss_val in enumerate(adam_losses):
+        tracker.log_metrics({"adam_loss": loss_val}, step=s_idx * (adam_steps // max(len(adam_losses), 1)))
+
+    click.echo(f"Adam phase completed. Initial loss: {adam_losses[0]:.4f} -> Final loss: {adam_losses[-1]:.4f}")
+
+    # 3. L-BFGS Phase
+    lbfgs_steps = min(cfg.get("training", {}).get("lbfgs_steps", 25), 30)
+    click.echo(f"Stage 2/2: Refining with second-order L-BFGS ({lbfgs_steps} iterations)...")
+    model, lbfgs_losses = train_pinn_lbfgs(model, loss_fn, max_iter=lbfgs_steps)
+    for s_idx, loss_val in enumerate(lbfgs_losses):
+        tracker.log_metrics({"lbfgs_loss": loss_val}, step=adam_steps + s_idx * (lbfgs_steps // max(len(lbfgs_losses), 1)))
+
+    click.echo(f"L-BFGS phase completed. Final loss: {lbfgs_losses[-1]:.6f}")
+
+    # Save trained model checkpoint
+    model_dir = Path("models")
+    model_dir.mkdir(parents=True, exist_ok=True)
+    chkpt_path = model_dir / "pinn_surrogate.eqx"
+    eqx.tree_serialise_leaves(str(chkpt_path), model)
+    tracker.log_artifact(chkpt_path)
 
     tracker.end_run()
-    click.echo("Training complete. Surrogate checkpoint and metrics logged to MLflow.")
+    click.echo(f"Training complete. Model checkpoint saved to: {chkpt_path}")
 
 
 @main.command()

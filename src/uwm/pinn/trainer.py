@@ -44,9 +44,10 @@ def train_pinn_lbfgs(
     model: eqx.Module,
     loss_fn: Callable[[eqx.Module], Float[Array, ""]],
     max_iter: int = 100,
+    memory_size: int = 10,
 ) -> tuple[eqx.Module, list[float]]:
     """Phase 2: Fine-tuning down to machine precision via quasi-Newton L-BFGS."""
-    solver = optax.lbfgs(max_iter=max_iter)
+    solver = optax.lbfgs(memory_size=memory_size)
     opt_state = solver.init(eqx.filter(model, eqx.is_array))
 
     @eqx.filter_jit
