@@ -8,7 +8,8 @@ from typing import Any
 import jax
 import jax.numpy as jnp
 from fastapi import FastAPI, HTTPException, WebSocket
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from uwm.engine.ask import compile_mission_spec, run_ask_pipeline
@@ -183,22 +184,28 @@ async def ws_twin(websocket: WebSocket) -> None:
         await websocket.close()
 
 
+# Mount runs directory so static HTML reports and decisions can be served directly
+runs_path = Path("runs")
+runs_path.mkdir(exist_ok=True)
+app.mount("/runs", StaticFiles(directory=str(runs_path), html=True), name="runs")
+
+
+@app.get("/", response_class=HTMLResponse)
 @app.get("/dashboard", response_class=HTMLResponse)
 async def dashboard() -> HTMLResponse:
-    html = """<!DOCTYPE html>
-<html>
-<head><title>UWM Telemetry Dashboard</title></head>
-<body style="font-family:sans-serif; padding:20px;">
-    <h2>UWM Live Telemetry Stream</h2>
-    <div id="status">Connecting to /ws/twin...</div>
-    <pre id="output"></pre>
-    <script>
-        const ws = new WebSocket(`ws://${location.host}/ws/twin`);
-        ws.onmessage = (event) => {
-            document.getElementById('status').innerText = 'Connected';
-            document.getElementById('output').innerText = event.data;
-        };
-    </script>
-</body>
-</html>"""
-    return HTMLResponse(content=html)
+    ui_index = Path(__file__).parent / "ui" / "index.html"
+    if ui_index.exists():
+        with open(ui_index, "r", encoding="utf-8") as f:
+            return HTMLResponse(content=f.read())
+    return HTMLResponse("<h1>UWM UI Initializing...</h1>")
+
+
+@app.get("/runs/latest", response_class=HTMLResponse)
+async def latest_report() -> Any:
+    """Redirect or render the most recent run report."""
+    runs = sorted([d for d in Path("runs").iterdir() if d.is_dir()], key=lambda d: d.stat().st_mtime, reverse=True)
+    for r in runs:
+        report_file = r / "report.html"
+        if report_file.exists():
+            return FileResponse(report_file)
+    return HTMLResponse("<h2>No run reports found yet. Run an ask query to generate one.</h2>")

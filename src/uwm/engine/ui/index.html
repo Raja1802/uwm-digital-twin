@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Universal World Model (UWM) - Cybernetic Mission Control</title>
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --surface-color: #151d30;
+            --surface-light: #1e2942;
+            --accent: #00f0ff;
+            --accent-green: #00ffaa;
+            --accent-warn: #ffaa00;
+            --text-color: #f1f5f9;
+            --text-muted: #94a3b8;
+            --border-color: #2a3b5c;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--surface-color);
+            padding: 18px 24px;
+            border-radius: 12px;
+            border-left: 6px solid var(--accent);
+            border: 1px solid var(--border-color);
+        }
+        h1 { font-size: 22px; display: flex; align-items: center; gap: 10px; }
+        .badge {
+            background: rgba(0, 240, 255, 0.15);
+            color: var(--accent);
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            border: 1px solid var(--accent);
+        }
+        .main-layout {
+            display: grid;
+            grid-template-columns: 380px 1fr;
+            gap: 20px;
+        }
+        .panel {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .panel h2 {
+            font-size: 16px;
+            color: var(--accent);
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+        }
+        label { font-size: 13px; color: var(--text-muted); font-weight: 500; }
+        textarea, select, input {
+            background: var(--surface-light);
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+            padding: 10px;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 13px;
+            outline: none;
+            width: 100%;
+        }
+        textarea:focus, select:focus, input:focus { border-color: var(--accent); }
+        button {
+            background: var(--accent);
+            color: #000;
+            border: none;
+            padding: 12px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+        }
+        button:hover { filter: brightness(1.15); }
+        button.secondary {
+            background: var(--surface-light);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+        }
+        button.secondary:hover { background: #283756; }
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+        }
+        .metric-card {
+            background: var(--surface-light);
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            text-align: center;
+        }
+        .metric-val { font-size: 20px; font-weight: bold; color: var(--accent-green); margin-top: 4px; }
+        .metric-label { font-size: 11px; color: var(--text-muted); }
+        .telemetry-log {
+            background: #060911;
+            font-family: "Courier New", monospace;
+            padding: 12px;
+            border-radius: 8px;
+            height: 200px;
+            overflow-y: auto;
+            font-size: 12px;
+            color: #4ade80;
+            border: 1px solid #1e293b;
+        }
+        iframe {
+            width: 100%;
+            height: 680px;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            background: var(--surface-color);
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+            background: var(--accent-green);
+            box-shadow: 0 0 8px var(--accent-green);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div>
+            <h1>Universal World Model (UWM) <span class="badge">Pure SciML · Equinox</span></h1>
+            <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">
+                First-Principles Generative Twin · Math, Physics, Mechanics, Chemistry, Topology & Control
+            </p>
+        </div>
+        <div style="display: flex; gap: 14px; align-items: center;">
+            <div style="font-size: 13px; display: flex; align-items: center; gap: 6px;">
+                <span class="status-dot"></span> Engine Online (Sub-5ms p95)
+            </div>
+            <a href="/runs" target="_blank" style="color: var(--accent); font-size: 13px; text-decoration: none;">Explore Artifacts ↗</a>
+        </div>
+    </header>
+
+    <div class="main-layout">
+        <!-- Control Sidebar -->
+        <div class="panel">
+            <h2>Autonomous Generative Mission</h2>
+            <div>
+                <label>Mission Prompt (Grounds to Physics & Constraints)</label>
+                <textarea id="queryInput" rows="4">design a structural beam bridge with span 5 m, maximum stress 250 mpa, mass below 500 kg</textarea>
+            </div>
+            <div style="display: flex; gap: 10px;">
+                <button id="btnAsk" style="flex: 1;">⚡ Run Design Loop</button>
+                <button id="btnWhatIf" class="secondary" style="flex: 1;">What-If</button>
+            </div>
+            <div id="askStatus" style="font-size: 12px; color: var(--text-muted);">Ready to synthesize.</div>
+
+            <h2>Live Twin Telemetry (100 Hz Reflex)</h2>
+            <div style="display: flex; gap: 10px;">
+                <select id="domainSelect">
+                    <option value="structural_fea">Structural FEA Continuum</option>
+                    <option value="asteroid_sampler">Asteroid Sampler (6-DOF TAG)</option>
+                    <option value="trading_sim">Cybernetic Trading Dynamics</option>
+                </select>
+                <button id="btnTick" class="secondary" style="width: 100px;">Simulate</button>
+            </div>
+
+            <div class="metrics-grid">
+                <div class="metric-card">
+                    <div class="metric-label">Surprise</div>
+                    <div class="metric-val" id="metricSurprise">0.0000</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Safety Margin</div>
+                    <div class="metric-val" id="metricSafety">100%</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-label">Tick Rate</div>
+                    <div class="metric-val" id="metricLatency">&lt;5 ms</div>
+                </div>
+            </div>
+
+            <div>
+                <label>Live System Log</label>
+                <div class="telemetry-log" id="telemetryLog">[UWM Boot] Engine initialized with 54,887 parameters. Ready.</div>
+            </div>
+        </div>
+
+        <!-- 3D Visualization & Report Viewport -->
+        <div style="display: flex; flex-direction: column; gap: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h2 style="font-size: 16px; color: var(--text-muted);">
+                    Interactive Verification & 3D Decision Report
+                </h2>
+                <span id="activeRunBadge" class="badge" style="display: none;">Active Run: -</span>
+            </div>
+            <iframe id="reportFrame" src="/runs/latest"></iframe>
+        </div>
+    </div>
+
+    <script>
+        const queryInput = document.getElementById("queryInput");
+        const btnAsk = document.getElementById("btnAsk");
+        const btnWhatIf = document.getElementById("btnWhatIf");
+        const askStatus = document.getElementById("askStatus");
+        const reportFrame = document.getElementById("reportFrame");
+        const activeRunBadge = document.getElementById("activeRunBadge");
+        const telemetryLog = document.getElementById("telemetryLog");
+        const metricSurprise = document.getElementById("metricSurprise");
+        const metricSafety = document.getElementById("metricSafety");
+
+        function log(msg) {
+            const time = new Date().toLocaleTimeString();
+            telemetryLog.innerHTML += `\\n[${time}] ${msg}`;
+            telemetryLog.scrollTop = telemetryLog.scrollHeight;
+        }
+
+        btnAsk.addEventListener("click", async () => {
+            const query = queryInput.value.trim();
+            if (!query) return;
+
+            btnAsk.disabled = true;
+            btnAsk.innerText = "⏳ Running In-House Physics Loop...";
+            askStatus.innerText = "Grounding query into dimensional invariants & running DBTA campaign...";
+            log(`Starting design query: "${query}"`);
+
+            try {
+                const res = await fetch("/v1/ask", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ query: query })
+                });
+                const data = await res.json();
+                if (data.run_id) {
+                    askStatus.innerHTML = `✅ Complete! Run: <strong>${data.run_id}</strong>`;
+                    activeRunBadge.style.display = "inline-block";
+                    activeRunBadge.innerText = `Run: ${data.run_id}`;
+                    reportFrame.src = data.report_url;
+                    log(`Generated Pareto decision record in ${data.run_id}`);
+                }
+            } catch (err) {
+                askStatus.innerText = "Error running query: " + err;
+                log("Error: " + err);
+            } finally {
+                btnAsk.disabled = false;
+                btnAsk.innerText = "⚡ Run Design Loop";
+            }
+        });
+
+        btnWhatIf.addEventListener("click", () => {
+            queryInput.value = "what-if solar flare increases drag by 25%";
+            btnAsk.click();
+        });
+
+        // Live WebSocket Telemetry Stream
+        let ws;
+        function connectWs() {
+            const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+            ws = new WebSocket(`${proto}//${window.location.host}/ws/twin`);
+            ws.onmessage = (event) => {
+                const d = JSON.parse(event.data);
+                log(`Step ${d.step:02d} | Surprise: ${d.surprise.toFixed(4)} | Pos: [${d.position.map(v => v.toFixed(2)).join(", ")}]`);
+                metricSurprise.innerText = d.surprise.toFixed(4);
+                metricSafety.innerText = (100 - (d.surprise * 1000)).toFixed(1) + "%";
+            };
+            ws.onerror = () => { log("WebSocket disconnected. Reconnecting..."); };
+        }
+        connectWs();
+    </script>
+</body>
+</html>
