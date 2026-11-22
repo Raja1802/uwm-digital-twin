@@ -1,0 +1,13 @@
+{
+  "device": "TFRT_CPU_0",
+  "total_parameters": 54887,
+  "param_budget": 100000,
+  "latency_target_p95_ms": 10.0,
+  "latencies": {
+    "mean_ms": 3.2178175998997176,
+    "p50_ms": 2.1638000034727156,
+    "p95_ms": 4.221449998294702,
+    "p99_ms": 4.861686994699993
+  },
+  "target_met": true
+}

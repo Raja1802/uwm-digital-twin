@@ -1,0 +1,13 @@
+{
+  "dbta_best_obj": 50.21188735961914,
+  "random_best_obj": 50.238555908203125,
+  "relative_gain_percent": 0.053083827952208,
+  "rounds": 3,
+  "candidates_per_round": 8,
+  "scenarios_per_round": 25,
+  "budget": 24,
+  "dbta_time_seconds": 621.5018649101257,
+  "random_time_seconds": 443.34158515930176,
+  "surrogate_vs_oracle_gap": 0.7995246537758204,
+  "oracle_verified": false
+}

@@ -1,0 +1,233 @@
+[build-system]
+requires = ["hatchling>=1.26.3"]
+build-backend = "hatchling.build"
+
+[project]
+name = "uwm"
+version = "0.1.0"
+description = "Universal World Model — hardware-agnostic, low-power world-model engine (JAX / Equinox)"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [
+  { name = "UWM Team" },
+]
+keywords = ["jax", "equinox", "scientific-ml", "digital-twin", "world-model"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Scientific/Engineering :: Physics",
+]
+
+# ---------------------------------------------------------------------------
+# Core runtime dependencies (CPU-only JAX).
+# GPU users: pip install uwm "jax[cuda12]" after install.
+# ---------------------------------------------------------------------------
+dependencies = [
+  # JAX stack — jax and jaxlib MUST match exactly.
+  "jax==0.4.35",
+  "jaxlib==0.4.35",
+
+  # Neural networks / PyTree utilities
+  "equinox>=0.11.10",
+
+  # ODE/SDE solvers
+  # IMPORTANT: diffrax 0.7+ removes NewtonNonlinearSolver in favour of
+  # optimistix. We pin 0.6.1 for stability. See docs/PLAN.md §6 Risk #1.
+  "diffrax==0.6.1",
+
+  # Optimistix is included for forward-compat and lineax's linear solvers
+  "optimistix==0.0.8",
+  "lineax==0.0.6",
+
+  # Gradient processing and optimisation
+  "optax==0.2.4",
+
+  # Shape/dtype annotations for eqx modules
+  "jaxtyping==0.2.36",
+
+  # Grammar parser (Layer 8). Note: package is "lark", NOT "lark-parser".
+  "lark==1.2.2",
+
+  # Physical unit handling (Layer 8)
+  "pint==0.24.4",
+
+  # Numerical array utilities
+  "numpy==2.1.3",
+
+  # Configuration and I/O
+  "pydantic==2.10.3",
+
+  # Logging / utilities
+  "rich>=13.9.4",
+  "click>=8.1.7",
+]
+
+[project.optional-dependencies]
+# API server
+api = [
+  "fastapi==0.115.0",
+  "uvicorn[standard]==0.32.0",
+  "websockets==13.1",
+  "httpx==0.28.0",   # for TestClient in integration tests
+]
+
+# Visualisation and reporting (Layer 11)
+viz = [
+  "plotly==5.24.1",
+  "scikit-image==0.24.0",   # marching cubes mesh extraction
+  "scipy==1.14.1",           # fallback numerical tools
+  "kaleido==0.2.1",          # static Plotly export to PNG
+]
+
+# Development and testing
+dev = [
+  "pytest==8.3.4",
+  "pytest-xdist==3.6.1",    # parallel test execution
+  "pytest-benchmark==4.0.0", # latency benchmarks
+  "hypothesis==6.123.4",
+  "coverage[toml]==7.6.9",
+  "mypy==1.13.0",
+  "ruff==0.8.3",
+  # Also pull in api + viz for integration tests
+  "uwm[api,viz]",
+]
+
+# Full install (all extras)
+all = [
+  "uwm[api,viz,dev]",
+]
+
+[project.scripts]
+uwm = "uwm.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/example/uwm"
+Documentation = "https://example.github.io/uwm"
+Repository = "https://github.com/example/uwm"
+Issues = "https://github.com/example/uwm/issues"
+
+# ---------------------------------------------------------------------------
+# Hatch build configuration
+# ---------------------------------------------------------------------------
+[tool.hatch.build.targets.wheel]
+packages = ["src/uwm"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "/src",
+  "/tests",
+  "/docs",
+  "/examples",
+  "/benchmarks",
+  "/scripts",
+  "README.md",
+  "pyproject.toml",
+]
+
+# ---------------------------------------------------------------------------
+# pytest
+# ---------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths   = ["tests"]
+pythonpath  = ["src"]
+addopts     = "-v --tb=short"
+filterwarnings = [
+  "ignore::DeprecationWarning:jax",
+  "ignore::UserWarning:equinox",
+]
+markers = [
+  "slow: marks tests as slow (> 10 s each)",
+  "gpu:  marks tests that need a GPU",
+]
+
+# ---------------------------------------------------------------------------
+# Coverage
+# ---------------------------------------------------------------------------
+[tool.coverage.run]
+source  = ["src/uwm"]
+branch  = true
+omit    = ["*/tests/*", "*/benchmarks/*", "*/scripts/*"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+
+# ---------------------------------------------------------------------------
+# Ruff linting
+# ---------------------------------------------------------------------------
+[tool.ruff]
+target-version = "py311"
+line-length    = 100
+src            = ["src"]
+
+[tool.ruff.lint]
+select = [
+  "E",   # pycodestyle errors
+  "F",   # pyflakes
+  "I",   # isort
+  "N",   # pep8-naming
+  "UP",  # pyupgrade
+  "ANN", # type annotations
+  "B",   # flake8-bugbear
+  "SIM", # flake8-simplify
+]
+ignore = [
+  "ANN101",  # missing type annotation for self
+  "ANN102",  # missing type annotation for cls
+  "B008",    # do not perform function calls in default arguments (FastAPI pattern)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["uwm"]
+
+# ---------------------------------------------------------------------------
+# Mypy
+# ---------------------------------------------------------------------------
+[tool.mypy]
+python_version  = "3.11"
+strict          = true
+ignore_missing_imports = true
+exclude         = ["tests/", "examples/", "benchmarks/", "scripts/"]
+plugins         = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["jax.*", "jaxlib.*", "equinox.*", "diffrax.*", "optax.*",
+          "lark.*", "pint.*", "plotly.*", "skimage.*", "scipy.*"]
+ignore_missing_imports = true
+
+# ---------------------------------------------------------------------------
+# Hypothesis
+# ---------------------------------------------------------------------------
+[tool.hypothesis]
+database_path = ".hypothesis"
+max_examples  = 200   # Increase in CI via HYP_MAX_EXAMPLES env var
+
+# ---------------------------------------------------------------------------
+# Notes for developers
+# ---------------------------------------------------------------------------
+# 1. Install in editable mode (all extras) for development:
+#       pip install -e ".[all]"
+#
+# 2. GPU users (CUDA 12):
+#       pip install "jax[cuda12]==0.4.35" "jaxlib[cuda12]==0.4.35" \
+#           --find-links https://storage.googleapis.com/jax-releases/jax_cuda_releases.html
+#    After installing uwm, reinstall the CUDA wheels so they override the CPU ones.
+#
+# 3. x64 precision for physics tests:
+#    Set JAX_ENABLE_X64=1 in your environment OR call
+#       jax.config.update("jax_enable_x64", True)
+#    at the TOP of your script / conftest.py BEFORE any JAX import.
+#    The energy-drift and mass-conservation tests require this.
+#
+# 4. diffrax pinned to 0.6.1 — do NOT upgrade without updating Layer 3
+#    (materials_chem.py) to the new Optimistix root_finder API.
+#    See docs/PLAN.md §6 Risk #1 for the exact migration steps.
+#
+# 5. numpy 2.x removed np.bool / np.int / np.float aliases.
+#    Always use np.bool_ / np.int64 / np.float32 etc.
