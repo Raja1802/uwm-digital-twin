@@ -144,9 +144,11 @@ class SymbolicGrounder:
             constraints["max_speed_ms"] = speed_ms
 
         # Stress / Pressure pattern (e.g., 250 mpa, 1.2 gpa)
+        pressure_map = {"pa": "Pa", "kpa": "kPa", "mpa": "MPa", "gpa": "GPa"}
         for m in re.finditer(r"(\d+(?:\.\d+)?)\s*(pa|kpa|mpa|gpa)", clean):
             val, unit = m.groups()
-            qty = self.ureg(f"{val} {unit}")
+            norm_unit = pressure_map.get(unit, unit)
+            qty = self.ureg(f"{val} {norm_unit}")
             constraints["max_stress_pa"] = float(qty.to("Pa").magnitude)
 
         # Environmental scale (e.g., 500 m asteroid, 10 m span)

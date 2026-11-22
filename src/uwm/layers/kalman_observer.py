@@ -217,3 +217,112 @@ class EnsembleEKF(eqx.Module):
         total_surprise = jnp.mean(surprises) + disagreement
 
         return ens_mean, ens_cov, jnp.array([total_surprise], dtype=jnp.float32)
+
+
+class UnscentedKalmanFilter(eqx.Module):
+    """Unscented Kalman Filter (UKF) with deterministic Merwe scaled sigma points.
+
+    Evaluates nonlinear transformations directly on 2*L + 1 sigma points without
+    truncation or Jacobian approximations, preserving higher-order statistical moments.
+    """
+
+    Q: Float[Array, "state_dim state_dim"]
+    R: Float[Array, "obs_dim obs_dim"]
+    state_dim: int = eqx.field(static=True)
+    obs_dim: int = eqx.field(static=True)
+    alpha: float = eqx.field(static=True)
+    beta: float = eqx.field(static=True)
+    kappa: float = eqx.field(static=True)
+
+    def __init__(
+        self,
+        state_dim: int,
+        obs_dim: int,
+        alpha: float = 1e-3,
+        beta: float = 2.0,
+        kappa: float = 0.0,
+        q_init: float = 1e-4,
+        r_init: float = 1e-2,
+        *,
+        key: PRNGKeyArray,
+    ) -> None:
+        self.state_dim = state_dim
+        self.obs_dim = obs_dim
+        self.alpha = alpha
+        self.beta = beta
+        self.kappa = kappa
+        self.Q = jnp.eye(state_dim, dtype=jnp.float32) * q_init
+        self.R = jnp.eye(obs_dim, dtype=jnp.float32) * r_init
+
+    def compute_sigma_points(
+        self,
+        mean: Float[Array, "state_dim"],
+        cov: Float[Array, "state_dim state_dim"],
+    ) -> tuple[Float[Array, "n_sigma state_dim"], Float[Array, "n_sigma"], Float[Array, "n_sigma"]]:
+        """Generate Merwe scaled sigma points and weights."""
+        L = self.state_dim
+        lam = self.alpha**2 * (L + self.kappa) - L
+        gamma = jnp.sqrt(L + lam)
+
+        # Cholesky factorization of covariance with jitter for numerical stability
+        jitter = jnp.eye(L) * 1e-6
+        sqrt_cov = jnp.linalg.cholesky(cov + jitter)
+
+        sigma_points = [mean]
+        for i in range(L):
+            col = sqrt_cov[:, i]
+            sigma_points.append(mean + gamma * col)
+            sigma_points.append(mean - gamma * col)
+
+        sigmas = jnp.stack(sigma_points, axis=0)
+
+        # Compute weights
+        n_sig = 2 * L + 1
+        w_m = jnp.full((n_sig,), 1.0 / (2.0 * (L + lam)), dtype=jnp.float32)
+        w_c = jnp.full((n_sig,), 1.0 / (2.0 * (L + lam)), dtype=jnp.float32)
+
+        w_m = w_m.at[0].set(lam / (L + lam))
+        w_c = w_c.at[0].set(lam / (L + lam) + (1.0 - self.alpha**2 + self.beta))
+
+        return sigmas, w_m, w_c
+
+    def predict(
+        self,
+        mean: Float[Array, "state_dim"],
+        cov: Float[Array, "state_dim state_dim"],
+        dynamics_fn: Any,
+    ) -> tuple[Float[Array, "state_dim"], Float[Array, "state_dim state_dim"]]:
+        """Propagate sigma points through nonlinear dynamics function."""
+        sigmas, w_m, w_c = self.compute_sigma_points(mean, cov)
+        sigmas_f = jax.vmap(dynamics_fn)(sigmas)
+
+        pred_mean = jnp.sum(w_m[:, None] * sigmas_f, axis=0)
+        diff = sigmas_f - pred_mean[None, :]
+        pred_cov = jnp.sum(w_c[:, None, None] * (diff[:, :, None] @ diff[:, None, :]), axis=0) + self.Q
+        return pred_mean, pred_cov
+
+    def update(
+        self,
+        pred_mean: Float[Array, "state_dim"],
+        pred_cov: Float[Array, "state_dim state_dim"],
+        obs: Float[Array, "obs_dim"],
+        meas_fn: Any,
+    ) -> tuple[Float[Array, "state_dim"], Float[Array, "state_dim state_dim"], Float[Array, "1"]]:
+        """Assimilate observation with nonlinear measurement mapping."""
+        sigmas, w_m, w_c = self.compute_sigma_points(pred_mean, pred_cov)
+        sigmas_h = jax.vmap(meas_fn)(sigmas)
+
+        pred_obs = jnp.sum(w_m[:, None] * sigmas_h, axis=0)
+        diff_y = sigmas_h - pred_obs[None, :]
+        P_yy = jnp.sum(w_c[:, None, None] * (diff_y[:, :, None] @ diff_y[:, None, :]), axis=0) + self.R
+
+        diff_x = sigmas - pred_mean[None, :]
+        P_xy = jnp.sum(w_c[:, None, None] * (diff_x[:, :, None] @ diff_y[:, None, :]), axis=0)
+
+        K = P_xy @ jnp.linalg.pinv(P_yy)
+        innov = obs - pred_obs
+        updated_mean = pred_mean + K @ innov
+        updated_cov = pred_cov - K @ P_yy @ K.T
+
+        nis = innov @ jnp.linalg.pinv(P_yy) @ innov
+        return updated_mean, updated_cov, jnp.array([nis], dtype=jnp.float32)

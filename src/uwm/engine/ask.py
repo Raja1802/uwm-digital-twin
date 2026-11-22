@@ -16,6 +16,7 @@ from uwm.layers.generative_design import DesignDiffusion
 from uwm.layers.symbolic_grounder import SymbolicGrounder
 from uwm.layers.visual_report import generate_report
 from uwm.packs.asteroid_sampler.pack import AsteroidPack
+from uwm.packs.structural_fea.pack import StructuralFEAPack
 from uwm.packs.trading_sim.pack import TradingPack
 
 
@@ -33,11 +34,14 @@ class MissionSpec(BaseModel):
     confirmed: bool = False
 
 
-VALID_TEMPLATES = [
-    "design a sample collector for a 500 m asteroid, at least 60 g, contact speed below 0.2 m/s, mass below 5 kg",
-    "which position-sizing policy survives a volatility shock, max drawdown below 5000",
-    "what-if solar flare increases drag by 25%",
-]
+import subprocess
+
+def _get_git_commit() -> str:
+    try:
+        res = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True)
+        return res.stdout.strip()
+    except Exception:
+        return "v0.1.0-clean"
 
 
 def compile_mission_spec(
@@ -77,6 +81,8 @@ def run_ask_pipeline(
         pack = AsteroidPack()
     elif spec.domain_pack == "trading_sim":
         pack = TradingPack()
+    elif spec.domain_pack == "structural_fea":
+        pack = StructuralFEAPack()
     else:
         pack = AsteroidPack()
 
@@ -103,7 +109,7 @@ def run_ask_pipeline(
 
         manifest = RunManifest(
             run_id=run_dir.name,
-            git_hash="v0.1.0-clean",
+            git_hash=_get_git_commit(),
             created_at=datetime.datetime.now(datetime.timezone.utc),
             completed_at=datetime.datetime.now(datetime.timezone.utc),
             jax_seed=42,
@@ -148,7 +154,7 @@ def run_ask_pipeline(
 
         manifest = RunManifest(
             run_id=run_dir.name,
-            git_hash="v0.1.0-clean",
+            git_hash=_get_git_commit(),
             created_at=datetime.datetime.now(datetime.timezone.utc),
             completed_at=datetime.datetime.now(datetime.timezone.utc),
             jax_seed=42,

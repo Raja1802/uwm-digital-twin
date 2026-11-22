@@ -151,7 +151,15 @@ def check() -> None:
 @click.option("--steps", "--ticks", "steps", default=100, help="Number of simulation steps.")
 def tick(domain: str, steps: int) -> None:
     """Run twin simulation ticks with live telemetry output."""
-    pack = AsteroidPack() if domain == "asteroid_sampler" else TradingPack()
+    if domain == "asteroid_sampler":
+        pack = AsteroidPack()
+    elif domain == "trading_sim":
+        pack = TradingPack()
+    elif domain == "structural_fea":
+        from uwm.packs.structural_fea.pack import StructuralFEAPack
+        pack = StructuralFEAPack()
+    else:
+        pack = AsteroidPack()
     twin = WorldTwin(pack, key=jax.random.PRNGKey(0))
     state = pack.state_spec.make_initial_state()
     click.echo(f"Simulating twin on {domain} for {steps} ticks (Twin parameters: {twin.count_parameters():,})...")

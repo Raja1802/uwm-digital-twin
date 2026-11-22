@@ -411,3 +411,52 @@ def guided_sample(
     }
 
     return x_clamped, diagnostics
+
+
+def ddim_sample(
+    model: DesignDiffusion,
+    design_space: DesignSpaceSpec,
+    c: Float[Array, "cond_dim"],
+    n_samples: int,
+    *,
+    key: PRNGKeyArray,
+    n_steps: int = 50,
+    eta: float = 0.0,
+) -> tuple[Float[Array, "n_samples design_dim"], dict[str, Any]]:
+    """Deterministic DDIM (Denoising Diffusion Implicit Models) fast sampler.
+
+    Executes non-Markovian deterministic accelerated trajectories in fewer discretization steps (e.g., 20-50 steps).
+    """
+    k_init, k_loop = jax.random.split(key)
+    u = jax.random.normal(k_init, (n_samples, model.design_dim))
+
+    # Time discretization from t=1.0 down to t=0.0
+    times = jnp.linspace(1.0, 0.0, n_steps + 1)
+
+    for i in range(n_steps):
+        t_curr = times[i]
+        t_next = times[i + 1]
+        dt = t_curr - t_next
+
+        # Velocity prediction from flow matching / score network
+        t_arr = jnp.full((n_samples, 1), t_curr)
+        c_batch = jnp.repeat(c[None, :], n_samples, axis=0)
+        v = jax.vmap(model.score)(u, t_arr, c_batch)
+
+        # Deterministic ODE step (eta=0 produces pure DDIM trajectory)
+        u = u - dt * v
+        u = jnp.clip(u, -1.0, 1.0)
+
+    # Denormalize to physical design bounds
+    x_center = (design_space.upper + design_space.lower) / 2.0
+    x_half = (design_space.upper - design_space.lower) / 2.0
+    x_final = x_center + u * x_half
+    x_clamped = jnp.clip(x_final, design_space.lower, design_space.upper)
+
+    diagnostics = {
+        "sampler": "ddim",
+        "n_steps": n_steps,
+        "eta": eta,
+        "final_mean_norm": float(jnp.mean(jnp.linalg.norm(x_clamped, axis=-1))),
+    }
+    return x_clamped, diagnostics

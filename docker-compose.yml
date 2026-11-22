@@ -1,0 +1,12 @@
+version: '3.8'
+
+services:
+  uwm-api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - JAX_ENABLE_X64=1
+    volumes:
+      - ./runs:/app/runs
+    restart: unless-stopped
