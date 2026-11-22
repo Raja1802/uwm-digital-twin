@@ -16,6 +16,8 @@ from uwm.layers.generative_design import DesignDiffusion
 from uwm.layers.symbolic_grounder import SymbolicGrounder
 from uwm.layers.visual_report import generate_report
 from uwm.packs.asteroid_sampler.pack import AsteroidPack
+from uwm.packs.beverage_thermal.pack import BeverageThermalPack
+from uwm.packs.datacenter_thermal.pack import DatacenterThermalPack
 from uwm.packs.structural_fea.pack import StructuralFEAPack
 from uwm.packs.trading_sim.pack import TradingPack
 
@@ -83,6 +85,10 @@ def run_ask_pipeline(
         pack = TradingPack()
     elif spec.domain_pack == "structural_fea":
         pack = StructuralFEAPack()
+    elif spec.domain_pack == "datacenter_thermal":
+        pack = DatacenterThermalPack()
+    elif spec.domain_pack == "beverage_thermal":
+        pack = BeverageThermalPack()
     else:
         pack = AsteroidPack()
 

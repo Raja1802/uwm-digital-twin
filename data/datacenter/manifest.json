@@ -1,0 +1,8 @@
+{
+  "track": "datacenter",
+  "telemetry_file": "data\\datacenter\\lbnl_chiller_telemetry.csv",
+  "telemetry_sha256": "080548a3ba9700145891becc911f1522163f758e96ee2bfd2c908bfed762a9cd",
+  "cfd_file": "data\\datacenter\\cfd_steady_fields.npz",
+  "cfd_sha256": "1de63c6aba5df208cb51440900718e60377dbeac83ca8cbea169c0fcff84ee6c",
+  "is_synthetic_fallback": true
+}

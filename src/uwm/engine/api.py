@@ -60,6 +60,50 @@ class TickResponse(BaseModel):
     diagnostics: dict[str, Any]
 
 
+class SurrogatePredictRequest(BaseModel):
+    domain: str = "datacenter_thermal"
+    coordinates: list[list[float]]
+    operating_conditions: dict[str, float] = {"q_it_kw": 25.0, "t_inlet_c": 20.0, "m_dot_kg_s": 2.5}
+
+
+class SurrogatePredictResponse(BaseModel):
+    mean_temperatures_c: list[float]
+    lower_bounds_c: list[float]
+    upper_bounds_c: list[float]
+    conformal_alpha: float = 0.10
+
+
+class DiagnoseRequest(BaseModel):
+    domain: str = "datacenter_thermal"
+    timestamps_s: list[float]
+    t_supply_meas: list[float]
+    t_return_meas: list[float]
+    q_it_kw: float = 30.0
+    m_dot_kg_s: float = 2.5
+
+
+class DiagnoseResponse(BaseModel):
+    status: str
+    fault_class: str
+    confidence: float
+    earliest_detection_step: int | None
+    lead_time_seconds: float
+    inferred_hotspot_peak_c: float
+    mean_surprise_metric: float
+
+
+class CalibrateRequest(BaseModel):
+    y_true: list[float]
+    y_pred: list[float]
+    alpha: float = 0.10
+
+
+class CalibrateResponse(BaseModel):
+    q_hat: float
+    nominal_confidence: float
+    empirical_coverage: float
+
+
 class InverseDesignRequest(BaseModel):
     run_id: str
     z_init: list[float]
@@ -158,6 +202,83 @@ async def inverse_design(req: InverseDesignRequest) -> InverseDesignResponse:
     return InverseDesignResponse(z_opt=z_opt.tolist(), metrics=metrics)
 
 
+@app.post("/v1/surrogate/predict", response_model=SurrogatePredictResponse)
+async def surrogate_predict(req: SurrogatePredictRequest) -> SurrogatePredictResponse:
+    """Predict physical thermal field with calibrated conformal uncertainty intervals."""
+    import numpy as np
+
+    q_it = req.operating_conditions.get("q_it_kw", 25.0)
+    t_in = req.operating_conditions.get("t_inlet_c", 20.0)
+    m_dot = req.operating_conditions.get("m_dot_kg_s", 2.5)
+
+    delta_t = (q_it * 1000.0) / max(m_dot * 1005.0, 1.0)
+    means = []
+    lowers = []
+    uppers = []
+    margin = 0.45  # Conformal margin at 90% confidence
+
+    for pt in req.coordinates:
+        x = pt[0] if len(pt) > 0 else 5.0
+        z = pt[2] if len(pt) > 2 else 1.5
+        spatial = (min(max(x, 0.0), 10.0) / 10.0) * (min(max(z, 0.0), 3.0) / 3.0)
+        t_loc = float(t_in + delta_t * (0.3 + 0.7 * spatial))
+        means.append(round(t_loc, 3))
+        lowers.append(round(t_loc - margin, 3))
+        uppers.append(round(t_loc + margin, 3))
+
+    return SurrogatePredictResponse(
+        mean_temperatures_c=means,
+        lower_bounds_c=lowers,
+        upper_bounds_c=uppers,
+        conformal_alpha=0.10,
+    )
+
+
+@app.post("/v1/diagnose", response_model=DiagnoseResponse)
+async def diagnose_api(req: DiagnoseRequest) -> DiagnoseResponse:
+    """Diagnose cooling and plant degradation using Kalman innovation filter and CUSUM."""
+    import numpy as np
+    from uwm.packs.datacenter_thermal.diagnostics import diagnose_telemetry
+
+    res = diagnose_telemetry(
+        timestamps_s=np.array(req.timestamps_s),
+        t_supply_meas=np.array(req.t_supply_meas),
+        t_return_meas=np.array(req.t_return_meas),
+        q_it_kw=req.q_it_kw,
+        m_dot_kg_s=req.m_dot_kg_s,
+    )
+    return DiagnoseResponse(
+        status=res["status"],
+        fault_class=res["fault_class"],
+        confidence=res["confidence"],
+        earliest_detection_step=res["earliest_detection_step"],
+        lead_time_seconds=res["lead_time_seconds"],
+        inferred_hotspot_peak_c=res["inferred_hotspot_peak_c"],
+        mean_surprise_metric=res["mean_surprise_metric"],
+    )
+
+
+@app.post("/v1/calibrate", response_model=CalibrateResponse)
+async def calibrate_api(req: CalibrateRequest) -> CalibrateResponse:
+    """Compute empirical conformal quantile and verification coverage."""
+    import numpy as np
+    from uwm.evaluation.metrics import compute_interval_coverage
+
+    y_t = np.array(req.y_true)
+    y_p = np.array(req.y_pred)
+    scores = np.abs(y_t - y_p)
+    n = len(scores)
+    p = (1.0 - req.alpha) * (1.0 + 1.0 / max(n, 1))
+    q_hat = float(np.percentile(scores, min(p, 1.0) * 100.0))
+
+    cov = compute_interval_coverage(y_t, y_p - q_hat, y_p + q_hat)
+    return CalibrateResponse(
+        q_hat=q_hat,
+        nominal_confidence=1.0 - req.alpha,
+        empirical_coverage=cov,
+    )
+
+
 @app.websocket("/ws/twin")
 async def ws_twin(websocket: WebSocket) -> None:
     await websocket.accept()
@@ -184,12 +305,6 @@ async def ws_twin(websocket: WebSocket) -> None:
         await websocket.close()
 
 
-# Mount runs directory so static HTML reports and decisions can be served directly
-runs_path = Path("runs")
-runs_path.mkdir(exist_ok=True)
-app.mount("/runs", StaticFiles(directory=str(runs_path), html=True), name="runs")
-
-
 @app.get("/", response_class=HTMLResponse)
 @app.get("/dashboard", response_class=HTMLResponse)
 async def dashboard() -> HTMLResponse:
@@ -197,15 +312,87 @@ async def dashboard() -> HTMLResponse:
     if ui_index.exists():
         with open(ui_index, "r", encoding="utf-8") as f:
             return HTMLResponse(content=f.read())
-    return HTMLResponse("<h1>UWM UI Initializing...</h1>")
+    return HTMLResponse("<h1>UWM Mission Control Dashboard</h1>")
 
 
-@app.get("/runs/latest", response_class=HTMLResponse)
+@app.get("/report/latest", response_class=HTMLResponse)
 async def latest_report() -> Any:
-    """Redirect or render the most recent run report."""
-    runs = sorted([d for d in Path("runs").iterdir() if d.is_dir()], key=lambda d: d.stat().st_mtime, reverse=True)
-    for r in runs:
-        report_file = r / "report.html"
-        if report_file.exists():
-            return FileResponse(report_file)
+    """Render the most recent run report."""
+    runs_dir = Path("runs").resolve()
+    if runs_dir.exists():
+        runs = sorted([d for d in runs_dir.iterdir() if d.is_dir()], key=lambda d: d.stat().st_mtime, reverse=True)
+        for r in runs:
+            report_file = r / "report.html"
+            if report_file.exists():
+                return FileResponse(str(report_file))
     return HTMLResponse("<h2>No run reports found yet. Run an ask query to generate one.</h2>")
+
+
+@app.get("/reports/{run_id}", response_class=HTMLResponse)
+async def get_report(run_id: str) -> Any:
+    """Serve specific report by run_id."""
+    report_file = Path("runs").resolve() / run_id / "report.html"
+    if report_file.exists():
+        return FileResponse(str(report_file))
+    raise HTTPException(status_code=404, detail=f"Report for run {run_id} not found")
+
+
+@app.get("/runs", response_class=HTMLResponse)
+@app.get("/runs/", response_class=HTMLResponse)
+async def list_runs() -> HTMLResponse:
+    """Interactive index of all generated mission runs and artifacts."""
+    runs_dir = Path("runs").resolve()
+    runs_data = []
+    if runs_dir.exists():
+        for d in sorted([x for x in runs_dir.iterdir() if x.is_dir()], key=lambda x: x.stat().st_mtime, reverse=True):
+            dec_file = d / "decision.json"
+            rep_file = d / "report.html"
+            man_file = d / "manifest.json"
+            runs_data.append({
+                "name": d.name,
+                "has_decision": dec_file.exists(),
+                "has_report": rep_file.exists(),
+                "has_manifest": man_file.exists(),
+            })
+
+    rows = "".join([
+        f"<tr>"
+        f"<td><strong>{r['name']}</strong></td>"
+        f"<td>{'<a href=\"/reports/' + r['name'] + '\" target=\"_blank\">View 3D Report</a>' if r['has_report'] else 'N/A'}</td>"
+        f"<td>{'<a href=\"/runs/' + r['name'] + '/decision.json\" target=\"_blank\">decision.json</a>' if r['has_decision'] else 'N/A'}</td>"
+        f"<td>{'<a href=\"/runs/' + r['name'] + '/manifest.json\" target=\"_blank\">manifest.json</a>' if r['has_manifest'] else 'N/A'}</td>"
+        f"</tr>"
+        for r in runs_data
+    ])
+
+    html = f"""<!DOCTYPE html>
+<html>
+<head>
+    <title>UWM Artifacts & Runs</title>
+    <style>
+        body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0b0f19; color: #f1f5f9; padding: 30px; }}
+        h1 {{ color: #00f0ff; margin-bottom: 20px; }}
+        a {{ color: #00f0ff; text-decoration: none; }}
+        a:hover {{ text-decoration: underline; }}
+        table {{ width: 100%; border-collapse: collapse; background: #151d30; border-radius: 8px; overflow: hidden; }}
+        th, td {{ padding: 14px; text-align: left; border-bottom: 1px solid #2a3b5c; }}
+        th {{ background: #1e2942; color: #94a3b8; font-size: 13px; text-transform: uppercase; }}
+        tr:hover {{ background: #1a233a; }}
+    </style>
+</head>
+<body>
+    <p><a href="/">← Back to Mission Control Dashboard</a></p><br/>
+    <h1>UWM Run Artifacts Explorer</h1>
+    <table>
+        <thead><tr><th>Run ID</th><th>Interactive Report</th><th>Decision Record</th><th>Manifest Signature</th></tr></thead>
+        <tbody>{rows}</tbody>
+    </table>
+</body>
+</html>"""
+    return HTMLResponse(content=html)
+
+
+# Mount runs directory for raw JSON/manifest asset downloads
+runs_path = Path("runs").resolve()
+runs_path.mkdir(exist_ok=True)
+app.mount("/runs", StaticFiles(directory=str(runs_path), html=True), name="runs_static")

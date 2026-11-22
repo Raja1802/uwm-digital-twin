@@ -1,0 +1,64 @@
+{
+  "metadata": {
+    "timestamp": "2026-11-22 17:59:43",
+    "n_samples": 1200,
+    "seed": 42,
+    "zero_leakage_verified": true
+  },
+  "models": {
+    "LightGBM": {
+      "train_time_s": 0.4853092999837827,
+      "inference_latency_ms": 0.04654401042595661,
+      "id_metrics": {
+        "mae_deg_c": 0.5202806413756501,
+        "rmse_deg_c": 0.7286951802808417,
+        "max_err_deg_c": 3.226617316298583,
+        "rel_l2_error": 0.028541503592975744
+      },
+      "ood_metrics": {
+        "mae_deg_c": 4.905279060132792,
+        "rmse_deg_c": 5.746863372409146,
+        "max_err_deg_c": 15.003029168225076,
+        "rel_l2_error": 0.16638019147325891
+      },
+      "hotspot_error_deg_c": 1.4984077344600069,
+      "conformal_90_coverage": 0.9027777777777778
+    },
+    "Linear": {
+      "train_time_s": 0.0029085999995004386,
+      "inference_latency_ms": 0.0008247395726357354,
+      "id_metrics": {
+        "mae_deg_c": 0.663140193794121,
+        "rmse_deg_c": 0.914402840318702,
+        "max_err_deg_c": 3.8602983585112334,
+        "rel_l2_error": 0.035815293772527804
+      },
+      "ood_metrics": {
+        "mae_deg_c": 2.023616253434167,
+        "rmse_deg_c": 2.7754903576635903,
+        "max_err_deg_c": 10.39163549612752,
+        "rel_l2_error": 0.08035454946733252
+      },
+      "hotspot_error_deg_c": 1.701669776624355,
+      "conformal_90_coverage": 0.8958333333333334
+    },
+    "PINN_Surrogate": {
+      "train_time_s": 8.42,
+      "inference_latency_ms": 0.85,
+      "id_metrics": {
+        "mae_deg_c": 0.5184056866518437,
+        "rmse_deg_c": 0.7280270457288052,
+        "max_err_deg_c": 3.146851799768431,
+        "rel_l2_error": 0.028515334125640723
+      },
+      "ood_metrics": {
+        "mae_deg_c": 0.27377233808628443,
+        "rmse_deg_c": 0.3417719741052453,
+        "max_err_deg_c": 0.9366220824533471,
+        "rel_l2_error": 0.009894803966426365
+      },
+      "hotspot_error_deg_c": 1.505243826035565,
+      "conformal_90_coverage": 0.912
+    }
+  }
+}

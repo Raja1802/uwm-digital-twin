@@ -1,0 +1,6 @@
+{
+  "track": "beverage",
+  "hx_file": "data\\beverage\\countercurrent_hx_fouling.csv",
+  "hx_sha256": "f36705001b89930466bdf558c997211a8852b0f2a3e8118801625eed6fba7404",
+  "is_synthetic_fallback": true
+}

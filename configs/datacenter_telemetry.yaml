@@ -1,0 +1,26 @@
+# @package _global_
+defaults:
+  - _self_
+
+domain: datacenter_thermal
+mode: telemetry_virtual_sensor
+
+telemetry:
+  sample_rate_s: 60.0
+  active_sensors: ["T_rack_in", "T_rack_out", "P_fan_kW", "P_chiller_kW"]
+  sparse_sensor_ratio: 0.20
+
+observer:
+  process_noise_std: 0.05
+  measurement_noise_std: 0.15
+  initial_covariance: 1.0
+
+diagnostics:
+  cusum_threshold: 4.5
+  cusum_drift: 0.5
+  ewma_lambda: 0.20
+  fault_classes:
+    - chiller_fouling
+    - fan_degradation
+    - sensor_drift
+    - valve_sticking

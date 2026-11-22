@@ -1,0 +1,31 @@
+# @package _global_
+defaults:
+  - _self_
+
+domain: beverage_thermal
+mode: pasteurizer_and_hx
+
+pasteurizer:
+  t_ref_c: 60.0
+  z_value_c: 7.0
+  target_pu: 25.0
+  max_surface_temp_c: 72.0
+  can_radius_m: 0.033
+  can_height_m: 0.122
+  zones:
+    - { name: "preheat", temp_c: 45.0, length_m: 3.0 }
+    - { name: "heating", temp_c: 62.0, length_m: 6.0 }
+    - { name: "holding", temp_c: 60.5, length_m: 4.0 }
+    - { name: "cooling", temp_c: 20.0, length_m: 5.0 }
+
+heat_exchanger:
+  area_m2: 12.5
+  u_clean_w_m2_k: 2400.0
+  kern_seaton_rf_inf: 0.0012
+  kern_seaton_tau_hours: 48.0
+  c_hot_water_j_kg_k: 4184.0
+  c_beverage_j_kg_k: 3900.0
+
+cleaning:
+  downtime_cost_usd_per_hr: 500.0
+  energy_cost_usd_per_kwh: 0.14

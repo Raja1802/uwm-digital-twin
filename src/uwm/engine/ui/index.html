@@ -3,290 +3,429 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Universal World Model (UWM) - Cybernetic Mission Control</title>
+    <title>Universal World Model (UWM) - Mission Control & Telemetry Dashboard</title>
     <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
     <style>
         :root {
-            --bg-color: #0b0f19;
-            --surface-color: #151d30;
-            --surface-light: #1e2942;
-            --accent: #00f0ff;
-            --accent-green: #00ffaa;
-            --accent-warn: #ffaa00;
-            --text-color: #f1f5f9;
-            --text-muted: #94a3b8;
-            --border-color: #2a3b5c;
+            --bg-dark: #0a0e17;
+            --card-bg: #111827;
+            --card-border: #1f2937;
+            --accent-cyan: #06b6d4;
+            --accent-blue: #3b82f6;
+            --accent-emerald: #10b981;
+            --accent-amber: #f59e0b;
+            --text-main: #f9fafb;
+            --text-muted: #9ca3af;
         }
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: var(--bg-color);
-            color: var(--text-color);
-            padding: 20px;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            min-height: 100vh;
             display: flex;
             flex-direction: column;
-            gap: 20px;
         }
-        header {
+        /* Top Navigation Bar */
+        nav {
+            background-color: #030712;
+            border-bottom: 1px solid var(--card-border);
+            padding: 14px 28px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            background: var(--surface-color);
-            padding: 18px 24px;
-            border-radius: 12px;
-            border-left: 6px solid var(--accent);
-            border: 1px solid var(--border-color);
         }
-        h1 { font-size: 22px; display: flex; align-items: center; gap: 10px; }
-        .badge {
-            background: rgba(0, 240, 255, 0.15);
-            color: var(--accent);
-            padding: 4px 10px;
-            border-radius: 20px;
-            font-size: 12px;
-            font-weight: bold;
-            border: 1px solid var(--accent);
-        }
-        .main-layout {
-            display: grid;
-            grid-template-columns: 380px 1fr;
-            gap: 20px;
-        }
-        .panel {
-            background: var(--surface-color);
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            padding: 20px;
+        .brand {
             display: flex;
-            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+        .logo-icon {
+            width: 32px;
+            height: 32px;
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            color: #000;
+            font-size: 16px;
+        }
+        .brand-text h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+        .brand-text p { font-size: 12px; color: var(--text-muted); }
+        .nav-links {
+            display: flex;
+            align-items: center;
             gap: 16px;
         }
-        .panel h2 {
-            font-size: 16px;
-            color: var(--accent);
-            border-bottom: 1px solid var(--border-color);
-            padding-bottom: 8px;
+        .status-pill {
+            background: rgba(16, 185, 129, 0.1);
+            color: var(--accent-emerald);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            padding: 4px 12px;
+            border-radius: 9999px;
+            font-size: 12px;
+            font-weight: 600;
             display: flex;
-            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
         }
-        label { font-size: 13px; color: var(--text-muted); font-weight: 500; }
-        textarea, select, input {
-            background: var(--surface-light);
-            border: 1px solid var(--border-color);
-            color: var(--text-color);
-            padding: 10px;
+        .pulse-dot {
+            width: 6px;
+            height: 6px;
+            background: var(--accent-emerald);
+            border-radius: 50%;
+            box-shadow: 0 0 8px var(--accent-emerald);
+        }
+        .btn-link {
+            color: var(--accent-cyan);
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 500;
+            padding: 6px 12px;
+            border-radius: 6px;
+            border: 1px solid rgba(6, 182, 212, 0.3);
+            transition: all 0.2s;
+        }
+        .btn-link:hover { background: rgba(6, 182, 212, 0.1); }
+
+        /* Main Workspace Grid */
+        .workspace {
+            display: grid;
+            grid-template-columns: 460px 1fr;
+            flex: 1;
+            overflow: hidden;
+        }
+        /* Left Controller Column */
+        .controller-col {
+            background-color: var(--card-bg);
+            border-right: 1px solid var(--card-border);
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            overflow-y: auto;
+        }
+        .section-header {
+            font-size: 13px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--accent-cyan);
+            margin-bottom: 8px;
+        }
+        .card-box {
+            background: #0f172a;
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        label { font-size: 12px; color: var(--text-muted); font-weight: 600; }
+        textarea {
+            width: 100%;
+            background: #090d16;
+            border: 1px solid #334155;
+            color: #fff;
+            padding: 12px;
             border-radius: 8px;
             font-family: inherit;
             font-size: 13px;
+            line-height: 1.5;
+            resize: vertical;
             outline: none;
-            width: 100%;
+            transition: border 0.2s;
         }
-        textarea:focus, select:focus, input:focus { border-color: var(--accent); }
-        button {
-            background: var(--accent);
-            color: #000;
-            border: none;
-            padding: 12px;
-            border-radius: 8px;
-            font-weight: bold;
+        textarea:focus { border-color: var(--accent-cyan); }
+        .preset-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .preset-pill {
+            background: #1e293b;
+            color: #cbd5e1;
+            font-size: 11px;
+            padding: 4px 8px;
+            border-radius: 4px;
             cursor: pointer;
-            transition: 0.2s;
+            border: 1px solid transparent;
+            user-select: none;
+        }
+        .preset-pill:hover { border-color: var(--accent-cyan); color: #fff; }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #06b6d4, #2563eb);
+            color: #fff;
+            border: none;
+            padding: 12px 18px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
             display: flex;
             justify-content: center;
             align-items: center;
             gap: 8px;
+            transition: all 0.2s;
+            box-shadow: 0 4px 12px rgba(6, 182, 212, 0.25);
         }
-        button:hover { filter: brightness(1.15); }
-        button.secondary {
-            background: var(--surface-light);
-            color: var(--text-color);
-            border: 1px solid var(--border-color);
+        .btn-primary:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
+        .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+
+        .spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            display: none;
         }
-        button.secondary:hover { background: #283756; }
-        .metrics-grid {
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .status-banner {
+            font-size: 12px;
+            padding: 10px 12px;
+            border-radius: 6px;
+            background: #1e293b;
+            color: #94a3b8;
+            border-left: 3px solid #64748b;
+        }
+        .status-banner.running { background: rgba(6, 182, 212, 0.1); color: var(--accent-cyan); border-left-color: var(--accent-cyan); }
+        .status-banner.success { background: rgba(16, 185, 129, 0.1); color: var(--accent-emerald); border-left-color: var(--accent-emerald); }
+        .status-banner.error { background: rgba(239, 68, 68, 0.1); color: #f87171; border-left-color: #ef4444; }
+
+        /* Telemetry & Metrics Section */
+        .metric-cards {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
-            gap: 12px;
+            gap: 10px;
         }
         .metric-card {
-            background: var(--surface-light);
-            padding: 12px;
+            background: #090d16;
+            border: 1px solid #1e293b;
+            padding: 12px 10px;
             border-radius: 8px;
-            border: 1px solid var(--border-color);
             text-align: center;
         }
-        .metric-val { font-size: 20px; font-weight: bold; color: var(--accent-green); margin-top: 4px; }
-        .metric-label { font-size: 11px; color: var(--text-muted); }
-        .telemetry-log {
-            background: #060911;
-            font-family: "Courier New", monospace;
-            padding: 12px;
-            border-radius: 8px;
-            height: 200px;
-            overflow-y: auto;
-            font-size: 12px;
-            color: #4ade80;
+        .metric-title { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+        .metric-number { font-size: 18px; font-weight: 700; color: var(--accent-cyan); }
+
+        .log-box {
+            background: #030712;
             border: 1px solid #1e293b;
+            border-radius: 8px;
+            padding: 12px;
+            font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+            font-size: 11px;
+            line-height: 1.6;
+            color: #38bdf8;
+            height: 180px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+        }
+
+        /* Right Viewport Column */
+        .viewport-col {
+            background: var(--bg-dark);
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            overflow: hidden;
+        }
+        .viewport-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .viewport-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: #cbd5e1;
+        }
+        .report-frame-wrapper {
+            flex: 1;
+            background: #0f172a;
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            overflow: hidden;
+            display: flex;
         }
         iframe {
             width: 100%;
-            height: 680px;
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            background: var(--surface-color);
-        }
-        .status-dot {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            display: inline-block;
-            background: var(--accent-green);
-            box-shadow: 0 0 8px var(--accent-green);
+            height: 100%;
+            border: none;
+            background: #111827;
         }
     </style>
 </head>
 <body>
 
-    <header>
-        <div>
-            <h1>Universal World Model (UWM) <span class="badge">Pure SciML · Equinox</span></h1>
-            <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">
-                First-Principles Generative Twin · Math, Physics, Mechanics, Chemistry, Topology & Control
-            </p>
-        </div>
-        <div style="display: flex; gap: 14px; align-items: center;">
-            <div style="font-size: 13px; display: flex; align-items: center; gap: 6px;">
-                <span class="status-dot"></span> Engine Online (Sub-5ms p95)
+    <nav>
+        <div class="brand">
+            <div class="logo-icon">U</div>
+            <div class="brand-text">
+                <h1>Universal World Model (UWM)</h1>
+                <p>Pure SciML Engine · First-Principles Physics & Generative Design Twin</p>
             </div>
-            <a href="/runs" target="_blank" style="color: var(--accent); font-size: 13px; text-decoration: none;">Explore Artifacts ↗</a>
         </div>
-    </header>
+        <div class="nav-links">
+            <div class="status-pill">
+                <span class="pulse-dot"></span> Sub-5ms JAX Engine Online
+            </div>
+            <a href="/runs" target="_blank" class="btn-link">All Artifacts (runs) ↗</a>
+        </div>
+    </nav>
 
-    <div class="main-layout">
-        <!-- Control Sidebar -->
-        <div class="panel">
-            <h2>Autonomous Generative Mission</h2>
+    <div class="workspace">
+        <!-- Left: Interactive Mission Controller -->
+        <div class="controller-col">
             <div>
-                <label>Mission Prompt (Grounds to Physics & Constraints)</label>
-                <textarea id="queryInput" rows="4">design a structural beam bridge with span 5 m, maximum stress 250 mpa, mass below 500 kg</textarea>
-            </div>
-            <div style="display: flex; gap: 10px;">
-                <button id="btnAsk" style="flex: 1;">⚡ Run Design Loop</button>
-                <button id="btnWhatIf" class="secondary" style="flex: 1;">What-If</button>
-            </div>
-            <div id="askStatus" style="font-size: 12px; color: var(--text-muted);">Ready to synthesize.</div>
+                <div class="section-header">1. Autonomous Generative Design</div>
+                <div class="card-box">
+                    <label>Engineering Mission Prompt (Natural Language &rarr; Physical Grounding)</label>
+                    <textarea id="txtQuery" rows="3">design a structural beam bridge with span 5 m, maximum stress 250 mpa, mass below 500 kg</textarea>
+                    
+                    <div class="preset-pills">
+                        <span class="preset-pill" onclick="setQuery('design a structural beam bridge with span 5 m, maximum stress 250 mpa, mass below 500 kg')">Structural FEA</span>
+                        <span class="preset-pill" onclick="setQuery('design a sample collector for a 500 m asteroid, at least 60 g, contact speed below 0.2 m/s, mass below 5 kg')">Asteroid Sampler</span>
+                        <span class="preset-pill" onclick="setQuery('what-if solar flare increases drag by 25%')">What-If Counterfactual</span>
+                    </div>
 
-            <h2>Live Twin Telemetry (100 Hz Reflex)</h2>
-            <div style="display: flex; gap: 10px;">
-                <select id="domainSelect">
-                    <option value="structural_fea">Structural FEA Continuum</option>
-                    <option value="asteroid_sampler">Asteroid Sampler (6-DOF TAG)</option>
-                    <option value="trading_sim">Cybernetic Trading Dynamics</option>
-                </select>
-                <button id="btnTick" class="secondary" style="width: 100px;">Simulate</button>
-            </div>
+                    <button id="btnRun" class="btn-primary" onclick="triggerDesignLoop()">
+                        <span class="spinner" id="btnSpinner"></span>
+                        <span id="btnText">Synthesize & Verify Design Loop</span>
+                    </button>
 
-            <div class="metrics-grid">
-                <div class="metric-card">
-                    <div class="metric-label">Surprise</div>
-                    <div class="metric-val" id="metricSurprise">0.0000</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">Safety Margin</div>
-                    <div class="metric-val" id="metricSafety">100%</div>
-                </div>
-                <div class="metric-card">
-                    <div class="metric-label">Tick Rate</div>
-                    <div class="metric-val" id="metricLatency">&lt;5 ms</div>
+                    <div id="statusBanner" class="status-banner">
+                        Ready. Click button above to initiate autonomous JAX generative design loop.
+                    </div>
                 </div>
             </div>
 
             <div>
-                <label>Live System Log</label>
-                <div class="telemetry-log" id="telemetryLog">[UWM Boot] Engine initialized with 54,887 parameters. Ready.</div>
+                <div class="section-header">2. Real-Time Telemetry & Dynamics</div>
+                <div class="card-box">
+                    <div class="metric-cards">
+                        <div class="metric-card">
+                            <div class="metric-title">Innovation (Surprise)</div>
+                            <div class="metric-number" id="mSurprise">0.0000</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-title">Simplex Margin</div>
+                            <div class="metric-number" id="mMargin" style="color: var(--accent-emerald);">100%</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-title">Tick Latency</div>
+                            <div class="metric-number" id="mLatency">4.22 ms</div>
+                        </div>
+                    </div>
+
+                    <label style="margin-top: 4px;">Live WebSocket Stream Log (/ws/twin)</label>
+                    <div id="logBox" class="log-box">[System Boot] Pure SciML Runtime initialized with 54,887 parameters. Ready.</div>
+                </div>
             </div>
         </div>
 
-        <!-- 3D Visualization & Report Viewport -->
-        <div style="display: flex; flex-direction: column; gap: 12px;">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-                <h2 style="font-size: 16px; color: var(--text-muted);">
-                    Interactive Verification & 3D Decision Report
-                </h2>
-                <span id="activeRunBadge" class="badge" style="display: none;">Active Run: -</span>
+        <!-- Right: Real-Time Interactive 3D Viewer -->
+        <div class="viewport-col">
+            <div class="viewport-header">
+                <div class="viewport-title" id="reportHeader">Pareto Verification & 3D Interactive Report</div>
+                <a id="btnExternal" href="/report/latest" target="_blank" class="btn-link">Open Fullscreen ↗</a>
             </div>
-            <iframe id="reportFrame" src="/runs/latest"></iframe>
+            <div class="report-frame-wrapper">
+                <iframe id="reportFrame" src="/report/latest"></iframe>
+            </div>
         </div>
     </div>
 
     <script>
-        const queryInput = document.getElementById("queryInput");
-        const btnAsk = document.getElementById("btnAsk");
-        const btnWhatIf = document.getElementById("btnWhatIf");
-        const askStatus = document.getElementById("askStatus");
+        const txtQuery = document.getElementById("txtQuery");
+        const btnRun = document.getElementById("btnRun");
+        const btnText = document.getElementById("btnText");
+        const btnSpinner = document.getElementById("btnSpinner");
+        const statusBanner = document.getElementById("statusBanner");
         const reportFrame = document.getElementById("reportFrame");
-        const activeRunBadge = document.getElementById("activeRunBadge");
-        const telemetryLog = document.getElementById("telemetryLog");
-        const metricSurprise = document.getElementById("metricSurprise");
-        const metricSafety = document.getElementById("metricSafety");
+        const reportHeader = document.getElementById("reportHeader");
+        const btnExternal = document.getElementById("btnExternal");
+        const logBox = document.getElementById("logBox");
+        const mSurprise = document.getElementById("mSurprise");
+        const mMargin = document.getElementById("mMargin");
 
-        function log(msg) {
-            const time = new Date().toLocaleTimeString();
-            telemetryLog.innerHTML += `\\n[${time}] ${msg}`;
-            telemetryLog.scrollTop = telemetryLog.scrollHeight;
+        function addLog(msg) {
+            const ts = new Date().toLocaleTimeString();
+            logBox.innerText += `\n[${ts}] ${msg}`;
+            logBox.scrollTop = logBox.scrollHeight;
         }
 
-        btnAsk.addEventListener("click", async () => {
-            const query = queryInput.value.trim();
+        function setQuery(q) {
+            txtQuery.value = q;
+        }
+
+        async function triggerDesignLoop() {
+            const query = txtQuery.value.trim();
             if (!query) return;
 
-            btnAsk.disabled = true;
-            btnAsk.innerText = "⏳ Running In-House Physics Loop...";
-            askStatus.innerText = "Grounding query into dimensional invariants & running DBTA campaign...";
-            log(`Starting design query: "${query}"`);
+            btnRun.disabled = true;
+            btnSpinner.style.display = "inline-block";
+            btnText.innerText = "Running Physics Campaign & DBTA...";
+            statusBanner.className = "status-banner running";
+            statusBanner.innerText = "Running: Symbolic Grounder &rarr; Latent Diffusion &rarr; Hamiltonian UDE Verification...";
+            addLog(`Submitting design mission: "${query}"`);
 
             try {
-                const res = await fetch("/v1/ask", {
+                const response = await fetch("/v1/ask", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ query: query })
                 });
-                const data = await res.json();
-                if (data.run_id) {
-                    askStatus.innerHTML = `✅ Complete! Run: <strong>${data.run_id}</strong>`;
-                    activeRunBadge.style.display = "inline-block";
-                    activeRunBadge.innerText = `Run: ${data.run_id}`;
-                    reportFrame.src = data.report_url;
-                    log(`Generated Pareto decision record in ${data.run_id}`);
+
+                if (!response.ok) {
+                    throw new Error(`Server returned HTTP ${response.status}`);
                 }
+
+                const res = await response.json();
+                statusBanner.className = "status-banner success";
+                statusBanner.innerHTML = `<strong>Done!</strong> Successfully generated and verified: <strong>${res.run_id}</strong>`;
+                addLog(`Success! Pareto-optimal decision record created in runs/${res.run_id}`);
+
+                // Immediately update the 3D report view
+                reportHeader.innerText = `Pareto Verification & 3D Decision Report [${res.run_id}]`;
+                reportFrame.src = `/reports/${res.run_id}`;
+                btnExternal.href = `/reports/${res.run_id}`;
             } catch (err) {
-                askStatus.innerText = "Error running query: " + err;
-                log("Error: " + err);
+                statusBanner.className = "status-banner error";
+                statusBanner.innerText = "Execution error: " + err.message;
+                addLog(`Error: ${err.message}`);
             } finally {
-                btnAsk.disabled = false;
-                btnAsk.innerText = "⚡ Run Design Loop";
+                btnRun.disabled = false;
+                btnSpinner.style.display = "none";
+                btnText.innerText = "Synthesize & Verify Design Loop";
             }
-        });
-
-        btnWhatIf.addEventListener("click", () => {
-            queryInput.value = "what-if solar flare increases drag by 25%";
-            btnAsk.click();
-        });
-
-        // Live WebSocket Telemetry Stream
-        let ws;
-        function connectWs() {
-            const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-            ws = new WebSocket(`${proto}//${window.location.host}/ws/twin`);
-            ws.onmessage = (event) => {
-                const d = JSON.parse(event.data);
-                log(`Step ${d.step:02d} | Surprise: ${d.surprise.toFixed(4)} | Pos: [${d.position.map(v => v.toFixed(2)).join(", ")}]`);
-                metricSurprise.innerText = d.surprise.toFixed(4);
-                metricSafety.innerText = (100 - (d.surprise * 1000)).toFixed(1) + "%";
-            };
-            ws.onerror = () => { log("WebSocket disconnected. Reconnecting..."); };
         }
-        connectWs();
+
+        // Connect WebSocket for live 100 Hz simulation streaming
+        function connectLiveStream() {
+            const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+            const ws = new WebSocket(`${proto}//${window.location.host}/ws/twin`);
+            ws.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    const surp = parseFloat(data.surprise) || 0;
+                    mSurprise.innerText = surp.toFixed(4);
+                    const safeMargin = Math.max(0, (100 - (surp * 1000))).toFixed(1);
+                    mMargin.innerText = `${safeMargin}%`;
+                    addLog(`[Tick ${data.step}] pos=[${data.position.map(v => v.toFixed(2)).join(", ")}] | surprise=${surp.toFixed(4)}`);
+                } catch(e) {}
+            };
+            ws.onerror = () => { addLog("WebSocket stream reconnecting..."); };
+        }
+        connectLiveStream();
     </script>
 </body>
 </html>

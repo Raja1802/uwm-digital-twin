@@ -2,11 +2,30 @@ version: '3.8'
 
 services:
   uwm-api:
-    build: .
+    build:
+      context: .
+      target: uwm-cpu
     ports:
       - "8000:8000"
     environment:
       - JAX_ENABLE_X64=1
+      - MLFLOW_TRACKING_URI=sqlite:///mlruns/mlflow.db
     volumes:
       - ./runs:/app/runs
+      - ./mlruns:/app/mlruns
+      - ./data:/app/data
+    restart: unless-stopped
+
+  mlflow:
+    build:
+      context: .
+      target: uwm-cpu
+    ports:
+      - "5000:5000"
+    environment:
+      - MLFLOW_TRACKING_URI=sqlite:///mlruns/mlflow.db
+    volumes:
+      - ./mlruns:/app/mlruns
+    entrypoint: ["mlflow"]
+    command: ["ui", "--host", "0.0.0.0", "--port", "5000", "--backend-store-uri", "sqlite:///mlruns/mlflow.db"]
     restart: unless-stopped

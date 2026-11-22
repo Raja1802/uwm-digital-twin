@@ -1,0 +1,48 @@
+# @package _global_
+defaults:
+  - _self_
+
+domain: datacenter_thermal
+mode: cfd_surrogate
+
+geometry:
+  length_m: 10.0
+  width_m: 6.0
+  height_m: 3.0
+
+physics:
+  rho: 1.184
+  cp: 1005.0
+  k_eff: 0.026
+  ashrae_inlet_max_c: 27.0
+  ashrae_inlet_min_c: 18.0
+
+training:
+  n_collocation: 2000
+  n_boundary: 500
+  n_initial: 300
+  adam_steps: 1000
+  adam_lr: 1.0e-3
+  lbfgs_steps: 200
+  batch_size: 256
+  weights:
+    w_data: 20.0
+    w_pde: 1.0
+    w_bc: 10.0
+    w_ic: 10.0
+
+network:
+  in_dim: 4  # x, y, z, t
+  out_dim: 1  # T_local
+  hidden_features: 64
+  num_layers: 4
+  num_fourier_features: 32
+  fourier_scale: 1.0
+  ensemble_size: 3
+  conformal_alpha: 0.10
+
+splits:
+  id_q_it_min_kw: 10.0
+  id_q_it_max_kw: 25.0
+  ood_q_it_min_kw: 30.0
+  ood_q_it_max_kw: 40.0

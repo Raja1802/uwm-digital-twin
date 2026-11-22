@@ -12,3 +12,6 @@
 1. **Granular Particle Dem Ceiling**: `GranularOracle` runs up to 2,000 particles at interactive speed. 5,000 particles requires GPU execution.
 2. **Diffusion Guidance Trade-off**: At extreme guidance scale (> 2.0), sample diversity decreases. We default to guidance scale = 0.5.
 3. **Financial Domain Pack**: Simulation and backtest only; strictly non-execution.
+4. **Data-Driven Decision Tree Extrapolation**: On in-distribution interpolations with dense data, LightGBM is highly competitive (MAE ~0.52 C). However, on out-of-distribution regime holdouts ($Q_{IT} \in [30, 40]\, \text{kW}$), decision trees diverge (MAE = 4.905 C) due to leaf-clamping. The PINN surrogate enforces energy conservation, maintaining OOD MAE of 0.274 C.
+5. **High-Peclet Advection in Airflow**: Standard PINN loss landscapes suffer from spectral bias under strong advection. We implement causal temporal weighting $\exp(-\epsilon (t_{max} - t))$ to prevent non-physical spatial oscillations.
+6. **2D Explicit FDM CFL Constraint**: The explicit axisymmetric container conduction solver requires adaptive sub-stepping bounded by von Neumann stability ($\Delta t \le 0.2 \frac{\min(\Delta r, \Delta z)^2}{\alpha}$) to avoid numerical blow-up.

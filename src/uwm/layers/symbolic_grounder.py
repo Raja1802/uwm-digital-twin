@@ -78,6 +78,22 @@ PHYSICS_CONCEPT_GRAPH = {
     "stress": {"domain": "structural_fea", "type": "design"},
     "load": {"domain": "structural_fea", "type": "design"},
     "cantilever": {"domain": "structural_fea", "type": "design"},
+    # Datacenter Thermal domain (Module A)
+    "datacenter": {"domain": "datacenter_thermal", "type": "design"},
+    "rack": {"domain": "datacenter_thermal", "type": "design"},
+    "hotspot": {"domain": "datacenter_thermal", "type": "design"},
+    "chiller": {"domain": "datacenter_thermal", "type": "diagnose"},
+    "cooling": {"domain": "datacenter_thermal", "type": "design"},
+    "airflow": {"domain": "datacenter_thermal", "type": "design"},
+    # Beverage Thermal domain (Module B)
+    "pasteurizer": {"domain": "beverage_thermal", "type": "design"},
+    "pasteurization": {"domain": "beverage_thermal", "type": "design"},
+    "beverage": {"domain": "beverage_thermal", "type": "design"},
+    "bottle": {"domain": "beverage_thermal", "type": "design"},
+    "can": {"domain": "beverage_thermal", "type": "design"},
+    "fouling": {"domain": "beverage_thermal", "type": "decision"},
+    "exchanger": {"domain": "beverage_thermal", "type": "decision"},
+    "clean": {"domain": "beverage_thermal", "type": "decision"},
     # Quantum / Molecular / Cybernetics domain
     "molecule": {"domain": "molecular_design", "type": "design"},
     "binding": {"domain": "molecular_design", "type": "design"},
@@ -100,13 +116,17 @@ class SymbolicGrounder:
             "asteroid_sampler": 0,
             "trading_sim": 0,
             "structural_fea": 0,
+            "datacenter_thermal": 0,
+            "beverage_thermal": 0,
             "molecular_design": 0,
             "quantum_control": 0,
         }
         answer_type = "design"
-        if any(w in clean for w in ("what-if", "what if", "simulate", "perturb", "change")):
+        if any(w in clean for w in ("diagnose", "fault", "degraded", "anomaly", "detect")):
+            answer_type = "diagnose"
+        elif any(w in clean for w in ("what-if", "what if", "simulate", "perturb", "change")):
             answer_type = "what_if"
-        elif any(w in clean for w in ("which", "policy", "strategy", "decision", "select")):
+        elif any(w in clean for w in ("which", "policy", "strategy", "decision", "select", "clean")):
             answer_type = "decision"
 
         for word, meta in PHYSICS_CONCEPT_GRAPH.items():
