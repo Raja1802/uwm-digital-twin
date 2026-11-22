@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: uwm-api
+  namespace: uwm-production
+  labels:
+    app.kubernetes.io/name: uwm-api
+    app.kubernetes.io/version: "3.0.0"
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: uwm-api
+  template:
+    metadata:
+      labels:
+        app: uwm-api
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: uwm-server
+          image: ghcr.io/organization/uwm:3.0.0-cpu
+          imagePullPolicy: IfNotPresent
+          command: ["uwm", "serve", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: JAX_ENABLE_X64
+              value: "1"
+            - name: MLFLOW_TRACKING_URI
+              value: "sqlite:///app/storage/mlflow.db"
+          resources:
+            requests:
+              cpu: "2000m"
+              memory: "4Gi"
+            limits:
+              cpu: "4000m"
+              memory: "8Gi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          volumeMounts:
+            - name: uwm-storage
+              mountPath: /app/storage
+      volumes:
+        - name: uwm-storage
+          persistentVolumeClaim:
+            claimName: uwm-pvc
