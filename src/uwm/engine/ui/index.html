@@ -331,6 +331,8 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
         }
         .viewport-title {
             font-size: 15px;
@@ -340,6 +342,37 @@
             align-items: center;
             gap: 8px;
         }
+        .mode-tabs {
+            display: inline-flex;
+            background: #090d16;
+            padding: 3px;
+            border-radius: 8px;
+            border: 1px solid var(--card-border);
+            gap: 4px;
+        }
+        .mode-tab {
+            background: transparent;
+            border: none;
+            color: #94a3b8;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 6px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .mode-tab.active {
+            background: #1e293b;
+            color: var(--accent-cyan);
+            box-shadow: 0 1px 6px rgba(0,0,0,0.4);
+        }
+        .mode-tab:hover:not(.active) {
+            color: #fff;
+            background: rgba(255,255,255,0.04);
+        }
         .report-frame-wrapper {
             flex: 1;
             background: #0f172a;
@@ -347,7 +380,7 @@
             border-radius: 12px;
             overflow: hidden;
             display: flex;
-            min-height: 600px;
+            min-height: 620px;
             box-shadow: 0 4px 20px rgba(0,0,0,0.5);
         }
         iframe {
@@ -465,16 +498,53 @@
             </div>
         </div>
 
-        <!-- Right: Real-Time Interactive 3D Viewer -->
+        <!-- Right: Real-Time Interactive 3D Viewer & Digital Twin -->
         <div class="viewport-col">
             <div class="viewport-header">
-                <div class="viewport-title" id="reportHeader">Pareto Verification & 3D Interactive Report</div>
-                <div style="display: flex; gap: 8px;">
-                    <button onclick="document.getElementById('reportFrame').contentWindow.location.reload()" class="btn-link" title="Reload current view">Reload ⟳</button>
+                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                    <div class="mode-tabs">
+                        <button class="mode-tab active" id="tabLiveTwin" onclick="setViewMode('twin')">🟢 Live 3D Twin & SCADA</button>
+                        <button class="mode-tab" id="tabDossier" onclick="setViewMode('dossier')">📄 Verified Decision Dossier</button>
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span id="twinStatusBadge" style="font-size: 11px; padding: 4px 8px; border-radius: 4px; background: rgba(16,185,129,0.15); color: #10b981; font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                        <span class="pulse-dot"></span> 20 Hz LIVE STREAM
+                    </span>
+                    <button onclick="resetLiveTwinCamera()" class="btn-link" title="Reset Camera View">Reset Camera ⟳</button>
                     <a id="btnExternal" href="/report/latest?domain=datacenter_thermal" target="_blank" class="btn-link">Open Fullscreen ↗</a>
                 </div>
             </div>
-            <div class="report-frame-wrapper">
+
+            <!-- View 1: Real-Time 3D Digital Twin + Rolling Telemetry Strip Chart -->
+            <div id="liveTwinContainer" style="display: flex; flex-direction: column; gap: 12px; flex: 1; overflow-y: auto;">
+                <!-- 3D Plotly Canvas -->
+                <div style="background: #0f172a; border: 1px solid var(--card-border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; min-height: 410px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                        <span style="font-size: 12px; font-weight: 700; color: var(--accent-cyan); text-transform: uppercase;" id="live3dTitle">
+                            3D Server Rack Cluster & Conjugate Airflow Field
+                        </span>
+                        <span style="font-size: 11px; color: #94a3b8;" id="live3dStats">
+                            Step: <span id="twinStepCounter" style="color: #cbd5e1; font-weight: 600;">0</span> | Metric: <strong id="twinLiveMetric" style="color: #38bdf8;">--</strong>
+                        </span>
+                    </div>
+                    <div id="plot3dLive" style="width: 100%; height: 370px;"></div>
+                </div>
+
+                <!-- 50-Point Rolling Telemetry Strip Chart -->
+                <div style="background: #0f172a; border: 1px solid var(--card-border); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; min-height: 240px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                        <span style="font-size: 12px; font-weight: 700; color: #38bdf8; text-transform: uppercase;" id="stripChartTitle">
+                            Live Telemetry Strip Chart (20 Hz Physics Stream)
+                        </span>
+                        <span style="font-size: 10px; color: #64748b;">Sub-5ms Real-Time SciML Assimilation</span>
+                    </div>
+                    <div id="plotStripChart" style="width: 100%; height: 200px;"></div>
+                </div>
+            </div>
+
+            <!-- View 2: Verified Decision Dossier Iframe -->
+            <div id="dossierContainer" class="report-frame-wrapper" style="display: none;">
                 <iframe id="reportFrame" src="/report/latest?domain=datacenter_thermal"></iframe>
             </div>
         </div>
@@ -503,7 +573,6 @@
         const btnSpinner = document.getElementById("btnSpinner");
         const statusBanner = document.getElementById("statusBanner");
         const reportFrame = document.getElementById("reportFrame");
-        const reportHeader = document.getElementById("reportHeader");
         const btnExternal = document.getElementById("btnExternal");
         const logBox = document.getElementById("logBox");
         const activePackBadge = document.getElementById("activePackBadge");
@@ -511,6 +580,47 @@
         const metricCardsContainer = document.getElementById("metricCardsContainer");
         const inferenceInputs = document.getElementById("inferenceInputs");
         const inferResult = document.getElementById("inferResult");
+
+        let plot3dReady = false;
+        let stripChartReady = false;
+        let currentViewMode = "twin";
+
+        function setViewMode(mode) {
+            currentViewMode = mode;
+            const liveTwinCont = document.getElementById("liveTwinContainer");
+            const dossierCont = document.getElementById("dossierContainer");
+            const tabLive = document.getElementById("tabLiveTwin");
+            const tabDoss = document.getElementById("tabDossier");
+
+            if (mode === 'twin') {
+                liveTwinCont.style.display = "flex";
+                dossierCont.style.display = "none";
+                tabLive.classList.add("active");
+                tabDoss.classList.remove("active");
+                setTimeout(() => {
+                    if (plot3dReady) Plotly.Plots.resize('plot3dLive');
+                    if (stripChartReady) Plotly.Plots.resize('plotStripChart');
+                }, 40);
+            } else {
+                liveTwinCont.style.display = "none";
+                dossierCont.style.display = "flex";
+                tabLive.classList.remove("active");
+                tabDoss.classList.add("active");
+            }
+        }
+
+        function resetLiveTwinCamera() {
+            if (!plot3dReady) return;
+            if (currentIndustry === "datacenter_thermal") {
+                Plotly.relayout('plot3dLive', {
+                    'scene.camera': { eye: { x: 1.5, y: -1.7, z: 1.1 } }
+                });
+            } else {
+                Plotly.relayout('plot3dLive', {
+                    'scene.camera': { eye: { x: 1.4, y: -1.8, z: 1.0 } }
+                });
+            }
+        }
 
         function addLog(msg) {
             const ts = new Date().toLocaleTimeString();
@@ -634,12 +744,19 @@
                 `;
             }
 
-            // Update 3D Report Viewer
-            reportHeader.innerText = domain === "datacenter_thermal" 
-                ? "Data Center Cooling & Rack Airflow CFD Dossier"
-                : "Beverage Pasteurizer & Heat Exchanger Fouling Dossier";
+            // Update Viewport Headers & Dossier Source
+            const lTitle = document.getElementById("live3dTitle");
+            if (lTitle) {
+                lTitle.innerText = domain === "datacenter_thermal" 
+                    ? "3D Server Rack Cluster & Conjugate Airflow Field"
+                    : "3D Pasteurizer Tunnel & 14-Plate Heat Exchanger";
+            }
             reportFrame.src = `/report/latest?domain=${domain}`;
             btnExternal.href = `/report/latest?domain=${domain}`;
+
+            // Initialize Live 3D Twin & Rolling Strip Chart
+            initLive3dPlot(domain);
+            initStripChart(domain);
 
             // Update Executive Summary & Suggestions
             updateExecutiveSummary(domain);
@@ -750,8 +867,11 @@
                 statusBanner.innerHTML = `<strong>✓ Synthesis Complete in ${elapsed}s!</strong> Verified Pareto record: <strong>${res.run_id}</strong>`;
                 addLog(`✓ Success in ${elapsed}s! Verified decision dossier generated at runs/${res.run_id}`);
 
-                // Update Report Viewer with cache-buster
-                reportHeader.innerHTML = `<span>${currentIndustry === 'datacenter_thermal' ? 'Data Center Cooling CFD Dossier' : 'Beverage Pasteurizer & PHE Dossier'}</span> <span style="background: rgba(16,185,129,0.2); color: #10b981; border: 1px solid rgba(16,185,129,0.4); padding: 2px 8px; border-radius: 4px; font-size: 11px;">NEW: ${res.run_id}</span>`;
+                // Update Report Viewer with cache-buster & notify tab
+                const tabDoss = document.getElementById("tabDossier");
+                if (tabDoss) {
+                    tabDoss.innerHTML = `📄 Verified Decision Dossier <span style="background: #10b981; color: #000; border-radius: 8px; padding: 1px 6px; font-size: 9px; font-weight: 800;">NEW: ${res.run_id}</span>`;
+                }
                 reportFrame.src = `/reports/${res.run_id}?t=${Date.now()}`;
                 btnExternal.href = `/reports/${res.run_id}`;
             } catch (err) {
@@ -807,7 +927,429 @@
 
         let pollingFallbackTimer = null;
 
+        function initLive3dPlot(domain) {
+            plot3dReady = false;
+            const elem = document.getElementById('plot3dLive');
+            if (!elem) return;
+
+            if (domain === "datacenter_thermal") {
+                // 4 Server Racks (4 chassis levels each = 16 chassis nodes)
+                const rx = [1.0, 1.0, 1.0, 1.0, 2.5, 2.5, 2.5, 2.5, 4.0, 4.0, 4.0, 4.0, 5.5, 5.5, 5.5, 5.5];
+                const ry = [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5];
+                const rz = [0.4, 0.9, 1.4, 1.9, 0.4, 0.9, 1.4, 1.9, 0.4, 0.9, 1.4, 1.9, 0.4, 0.9, 1.4, 1.9];
+                const initTemps = [22, 26, 31, 37, 23, 27, 33, 40, 24, 29, 35, 42, 23, 27, 32, 38];
+                const labels = rx.map((x, i) => `Rack ${Math.floor(i/4)+1} Slot ${(i%4)+1}`);
+
+                // Trace 0: Server Chassis Nodes
+                const chassisTrace = {
+                    type: 'scatter3d',
+                    mode: 'markers+text',
+                    name: 'Server Chassis',
+                    x: rx, y: ry, z: rz,
+                    text: labels,
+                    textposition: 'top center',
+                    textfont: { size: 9, color: '#94a3b8' },
+                    marker: {
+                        size: 15,
+                        symbol: 'square',
+                        color: initTemps,
+                        colorscale: [
+                            [0.0, '#06b6d4'],
+                            [0.3, '#3b82f6'],
+                            [0.6, '#f59e0b'],
+                            [1.0, '#ef4444']
+                        ],
+                        cmin: 18,
+                        cmax: 45,
+                        showscale: true,
+                        colorbar: {
+                            title: 'Temp (°C)',
+                            titleside: 'top',
+                            tickfont: { size: 9, color: '#94a3b8' },
+                            titlefont: { size: 10, color: '#06b6d4' },
+                            thickness: 10,
+                            len: 0.7,
+                            x: 1.02
+                        }
+                    },
+                    hovertemplate: '%{text}<br>Chassis Temp: %{marker.color:.1f} °C<extra></extra>'
+                };
+
+                // Trace 1: Cold Aisle Perforated Floor Tiles (z=0)
+                const fx = [], fy = [], fz = [];
+                for (let x = 0.5; x <= 6.0; x += 0.5) {
+                    for (let y = 0.3; y <= 1.0; y += 0.35) {
+                        fx.push(x); fy.push(y); fz.push(0);
+                    }
+                }
+                const floorTrace = {
+                    type: 'scatter3d',
+                    mode: 'markers',
+                    name: 'Cold Aisle Floor',
+                    x: fx, y: fy, z: fz,
+                    marker: { size: 6, symbol: 'square', color: '#06b6d4', opacity: 0.35 },
+                    hoverinfo: 'name'
+                };
+
+                // Trace 2: CRAH Airflow Streamlines
+                const sx = [], sy = [], sz = [];
+                for (let k = 0; k < 4; k++) {
+                    const rxk = 1.0 + k * 1.5;
+                    sx.push(rxk, rxk, rxk, null);
+                    sy.push(0.5, 0.9, 1.5, null);
+                    sz.push(0.0, 0.6, 1.2, null);
+                }
+                const streamTrace = {
+                    type: 'scatter3d',
+                    mode: 'lines',
+                    name: 'Airflow Velocity',
+                    x: sx, y: sy, z: sz,
+                    line: { color: '#38bdf8', width: 4 },
+                    hoverinfo: 'name'
+                };
+
+                // Trace 3: CRAH Supply & Return Plenums
+                const plenumTrace = {
+                    type: 'scatter3d',
+                    mode: 'markers+text',
+                    name: 'HVAC Units',
+                    x: [0.2, 6.2],
+                    y: [0.5, 2.5],
+                    z: [0.2, 2.2],
+                    text: ['CRAH Supply', 'Return Plenum'],
+                    textposition: 'bottom center',
+                    textfont: { size: 10, color: '#cbd5e1' },
+                    marker: { size: 12, symbol: 'diamond', color: ['#06b6d4', '#f43f5e'] },
+                    hovertemplate: '%{text}<extra></extra>'
+                };
+
+                const layout = {
+                    scene: {
+                        xaxis: { title: 'X (m)', color: '#64748b', gridcolor: '#1e293b', range: [-0.2, 7.0] },
+                        yaxis: { title: 'Y (m)', color: '#64748b', gridcolor: '#1e293b', range: [0, 3.0] },
+                        zaxis: { title: 'Z (m)', color: '#64748b', gridcolor: '#1e293b', range: [0, 2.6] },
+                        camera: { eye: { x: 1.5, y: -1.7, z: 1.1 } },
+                        bgcolor: '#090d16'
+                    },
+                    paper_bgcolor: '#090d16',
+                    plot_bgcolor: '#090d16',
+                    margin: { l: 0, r: 0, b: 0, t: 0 },
+                    showlegend: false
+                };
+
+                Plotly.newPlot('plot3dLive', [chassisTrace, floorTrace, streamTrace, plenumTrace], layout, { responsive: true, displayModeBar: false })
+                    .then(() => { plot3dReady = true; });
+            } else {
+                // Beverage Pasteurizer & 14-Plate Heat Exchanger
+                const px = [], py = [], pz = [], pColors = [];
+                for (let p = 0; p < 14; p++) {
+                    const x = 0.3 + p * 0.11;
+                    for (let z = 0.3; z <= 1.3; z += 0.25) {
+                        px.push(x, x);
+                        py.push(0.3, 1.2);
+                        pz.push(z, z);
+                        const col = (p % 2 === 0) ? '#f43f5e' : '#38bdf8';
+                        pColors.push(col, col);
+                    }
+                }
+                const pheTrace = {
+                    type: 'scatter3d',
+                    mode: 'lines',
+                    name: '14-Plate Heat Exchanger',
+                    x: px, y: py, z: pz,
+                    line: { color: '#64748b', width: 3 },
+                    hoverinfo: 'name'
+                };
+
+                // Trace 1: Pasteurizer Tunnel Framing (12m)
+                const tx = [2.5, 12.0, 12.0, 2.5, 2.5,   2.5, 12.0, 12.0, 2.5, 2.5,   null, 5.0, 5.0, null, 9.5, 9.5];
+                const ty = [0.2, 0.2, 1.3, 1.3, 0.2,     0.2, 0.2, 1.3, 1.3, 0.2,     null, 0.2, 1.3, null, 0.2, 1.3];
+                const tz = [0.1, 0.1, 0.1, 0.1, 0.1,     0.8, 0.8, 0.8, 0.8, 0.8,     null, 0.8, 0.8, null, 0.8, 0.8];
+                const tunnelTrace = {
+                    type: 'scatter3d',
+                    mode: 'lines',
+                    name: 'Pasteurizer Tunnel',
+                    x: tx, y: ty, z: tz,
+                    line: { color: '#475569', width: 2 },
+                    hoverinfo: 'name'
+                };
+
+                // Trace 2: Dynamic Moving Conveyor Containers
+                const bx = [2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5];
+                const by = bx.map(() => 0.75);
+                const bz = bx.map(() => 0.35);
+                const bTemps = [15, 25, 42, 68, 72, 72, 72, 65, 40, 22];
+
+                const bottlesTrace = {
+                    type: 'scatter3d',
+                    mode: 'markers',
+                    name: 'Product Stream',
+                    x: bx, y: by, z: bz,
+                    marker: {
+                        size: 13,
+                        symbol: 'circle',
+                        color: bTemps,
+                        colorscale: [
+                            [0.0, '#38bdf8'],
+                            [0.4, '#f59e0b'],
+                            [0.8, '#f43f5e'],
+                            [1.0, '#10b981']
+                        ],
+                        cmin: 10,
+                        cmax: 75,
+                        showscale: true,
+                        colorbar: {
+                            title: 'Core (°C)',
+                            titleside: 'top',
+                            tickfont: { size: 9, color: '#94a3b8' },
+                            titlefont: { size: 10, color: '#38bdf8' },
+                            thickness: 10,
+                            len: 0.7,
+                            x: 1.02
+                        }
+                    },
+                    hovertemplate: 'Conveyor Pos: %{x:.1f} m<br>Core Temp: %{marker.color:.1f} °C<extra></extra>'
+                };
+
+                // Trace 3: Tunnel Zone Labels
+                const zoneLabelsTrace = {
+                    type: 'scatter3d',
+                    mode: 'text',
+                    name: 'Zones',
+                    x: [3.7, 7.2, 10.7],
+                    y: [0.75, 0.75, 0.75],
+                    z: [1.1, 1.1, 1.1],
+                    text: ['Zone 1: Pre-Heat (45°C)', 'Zone 2: Hold (72°C)', 'Zone 3: Cooling (15°C)'],
+                    textfont: { size: 10, color: '#38bdf8' },
+                    hoverinfo: 'none'
+                };
+
+                const layout = {
+                    scene: {
+                        xaxis: { title: 'Tunnel X (m)', color: '#64748b', gridcolor: '#1e293b', range: [0, 13.0] },
+                        yaxis: { title: 'Width Y (m)', color: '#64748b', gridcolor: '#1e293b', range: [0, 2.0] },
+                        zaxis: { title: 'Height Z (m)', color: '#64748b', gridcolor: '#1e293b', range: [0, 1.8] },
+                        camera: { eye: { x: 1.4, y: -1.8, z: 1.0 } },
+                        bgcolor: '#090d16'
+                    },
+                    paper_bgcolor: '#090d16',
+                    plot_bgcolor: '#090d16',
+                    margin: { l: 0, r: 0, b: 0, t: 0 },
+                    showlegend: false
+                };
+
+                Plotly.newPlot('plot3dLive', [pheTrace, tunnelTrace, bottlesTrace, zoneLabelsTrace], layout, { responsive: true, displayModeBar: false })
+                    .then(() => { plot3dReady = true; });
+            }
+        }
+
+        function initStripChart(domain) {
+            stripChartReady = false;
+            const elem = document.getElementById('plotStripChart');
+            if (!elem) return;
+
+            if (domain === "datacenter_thermal") {
+                const trace0 = {
+                    x: [], y: [],
+                    mode: 'lines',
+                    name: 'Supply (T_sup)',
+                    line: { color: '#06b6d4', width: 2 }
+                };
+                const trace1 = {
+                    x: [], y: [],
+                    mode: 'lines',
+                    name: 'Return (T_ret)',
+                    line: { color: '#3b82f6', width: 2 }
+                };
+                const trace2 = {
+                    x: [], y: [],
+                    mode: 'lines',
+                    name: 'Hotspot (T_peak)',
+                    line: { color: '#f97316', width: 2.5 }
+                };
+                const trace3 = {
+                    x: [], y: [],
+                    mode: 'lines',
+                    name: 'ASHRAE Limit (45°C)',
+                    line: { color: '#ef4444', width: 1.5, dash: 'dash' }
+                };
+
+                const layout = {
+                    paper_bgcolor: '#090d16',
+                    plot_bgcolor: '#090d16',
+                    margin: { l: 45, r: 20, b: 30, t: 10 },
+                    xaxis: {
+                        title: 'Rolling Physics Ticks',
+                        titlefont: { size: 10, color: '#64748b' },
+                        tickfont: { size: 9, color: '#64748b' },
+                        gridcolor: '#1e293b',
+                        zeroline: false
+                    },
+                    yaxis: {
+                        title: 'Temp (°C)',
+                        titlefont: { size: 10, color: '#94a3b8' },
+                        tickfont: { size: 9, color: '#94a3b8' },
+                        range: [16, 48],
+                        gridcolor: '#1e293b',
+                        zeroline: false
+                    },
+                    legend: {
+                        orientation: 'h',
+                        x: 0, y: 1.18,
+                        font: { size: 9, color: '#cbd5e1' }
+                    }
+                };
+
+                Plotly.newPlot('plotStripChart', [trace0, trace1, trace2, trace3], layout, { responsive: true, displayModeBar: false })
+                    .then(() => { stripChartReady = true; });
+            } else {
+                const trace0 = {
+                    x: [], y: [],
+                    mode: 'lines',
+                    name: 'Surface Temp (°C)',
+                    line: { color: '#f43f5e', width: 2 }
+                };
+                const trace1 = {
+                    x: [], y: [],
+                    mode: 'lines',
+                    name: 'Core Temp (°C)',
+                    line: { color: '#f59e0b', width: 2 }
+                };
+                const trace2 = {
+                    x: [], y: [],
+                    mode: 'lines',
+                    name: 'Lethality (PU)',
+                    yaxis: 'y2',
+                    line: { color: '#10b981', width: 2.5 }
+                };
+                const trace3 = {
+                    x: [], y: [],
+                    mode: 'lines',
+                    name: 'Target (15 PU)',
+                    yaxis: 'y2',
+                    line: { color: '#10b981', width: 1.5, dash: 'dash' }
+                };
+
+                const layout = {
+                    paper_bgcolor: '#090d16',
+                    plot_bgcolor: '#090d16',
+                    margin: { l: 45, r: 45, b: 30, t: 10 },
+                    xaxis: {
+                        title: 'Rolling Physics Ticks',
+                        titlefont: { size: 10, color: '#64748b' },
+                        tickfont: { size: 9, color: '#64748b' },
+                        gridcolor: '#1e293b',
+                        zeroline: false
+                    },
+                    yaxis: {
+                        title: 'Temperature (°C)',
+                        titlefont: { size: 10, color: '#94a3b8' },
+                        tickfont: { size: 9, color: '#94a3b8' },
+                        range: [0, 85],
+                        gridcolor: '#1e293b',
+                        zeroline: false
+                    },
+                    yaxis2: {
+                        title: 'Lethality (PU)',
+                        titlefont: { size: 10, color: '#10b981' },
+                        tickfont: { size: 9, color: '#10b981' },
+                        overlaying: 'y',
+                        side: 'right',
+                        range: [0, 50],
+                        gridcolor: 'transparent',
+                        zeroline: false
+                    },
+                    legend: {
+                        orientation: 'h',
+                        x: 0, y: 1.18,
+                        font: { size: 9, color: '#cbd5e1' }
+                    }
+                };
+
+                Plotly.newPlot('plotStripChart', [trace0, trace1, trace2, trace3], layout, { responsive: true, displayModeBar: false })
+                    .then(() => { stripChartReady = true; });
+            }
+        }
+
+        function updateLiveTwin(data) {
+            const step = data.step;
+            const stepElem = document.getElementById("twinStepCounter");
+            const metricElem = document.getElementById("twinLiveMetric");
+
+            if (stepElem) stepElem.innerText = step;
+
+            if (data.domain === "datacenter_thermal") {
+                const t_sup = data.t_supply_c;
+                const t_ret = data.t_return_c;
+                const t_peak = data.t_peak_c;
+
+                if (metricElem) {
+                    metricElem.innerHTML = `Hotspot: <span style="color:${t_peak > 45 ? '#ef4444' : '#38bdf8'}">${t_peak.toFixed(1)} °C</span> | PUE: ${data.pue.toFixed(3)}`;
+                }
+
+                // Update 3D server chassis node temperatures
+                if (plot3dReady) {
+                    const factors = [0.15, 0.35, 0.65, 0.90, 0.18, 0.40, 0.70, 0.96, 0.20, 0.45, 0.75, 1.00, 0.16, 0.38, 0.68, 0.92];
+                    const liveTemps = factors.map(f => +(t_sup + (t_peak - t_sup) * f).toFixed(2));
+                    Plotly.restyle('plot3dLive', { 'marker.color': [liveTemps] }, [0]);
+                }
+
+                // Extend 50-tick rolling strip chart
+                if (stripChartReady) {
+                    Plotly.extendTraces('plotStripChart', {
+                        x: [[step], [step], [step], [step]],
+                        y: [[t_sup], [t_ret], [t_peak], [45.0]]
+                    }, [0, 1, 2, 3], 50);
+                }
+            } else if (data.domain === "beverage_thermal") {
+                const t_surf = data.t_surface_c;
+                const t_core = data.t_core_c;
+                const pu = data.pu_accumulated;
+
+                if (metricElem) {
+                    metricElem.innerHTML = `Core: <span style="color:#f59e0b">${t_core.toFixed(1)} °C</span> | PU: <span style="color:#10b981">${pu.toFixed(1)}</span>`;
+                }
+
+                // Update 3D moving product conveyor positions and thermal progression
+                if (plot3dReady) {
+                    const bx = [];
+                    const bTemps = [];
+                    for (let i = 0; i < 10; i++) {
+                        const pos = ((step * 0.15 + i * 1.0) % 9.5) + 2.5;
+                        bx.push(+pos.toFixed(2));
+                        let tb = 10.0;
+                        if (pos < 5.0) {
+                            tb = 10.0 + (t_surf - 10.0) * ((pos - 2.5) / 2.5);
+                        } else if (pos <= 9.5) {
+                            tb = t_core;
+                        } else {
+                            tb = Math.max(15.0, t_core - (pos - 9.5) * 15.0);
+                        }
+                        bTemps.push(+tb.toFixed(1));
+                    }
+                    Plotly.restyle('plot3dLive', {
+                        x: [bx],
+                        'marker.color': [bTemps]
+                    }, [2]);
+                }
+
+                // Extend 50-tick rolling strip chart
+                if (stripChartReady) {
+                    Plotly.extendTraces('plotStripChart', {
+                        x: [[step], [step], [step], [step]],
+                        y: [[t_surf], [t_core], [pu], [15.0]]
+                    }, [0, 1, 2, 3], 50);
+                }
+            }
+        }
+
+        window.addEventListener('resize', () => {
+            if (plot3dReady) Plotly.Plots.resize('plot3dLive');
+            if (stripChartReady) Plotly.Plots.resize('plotStripChart');
+        });
+
         function updateTelemetryCards(data) {
+            updateLiveTwin(data);
             if (data.domain === "datacenter_thermal") {
                 const mHotspot = document.getElementById("mHotspot");
                 const mDeltaT = document.getElementById("mDeltaT");

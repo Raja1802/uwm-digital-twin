@@ -334,7 +334,9 @@ async def ws_twin(websocket: WebSocket) -> None:
         twin = WorldTwin(pack, key=jax.random.PRNGKey(0))
         state = pack.state_spec.make_initial_state()
         try:
-            for step in range(300):
+            step = 0
+            while True:
+                step += 1
                 t_sec = step * 0.5
                 meas_surface = float(4.0 + 68.0 * (1.0 - np.exp(-t_sec / 15.0)))
                 meas_core = float(4.0 + 64.0 * (1.0 - np.exp(-max(0.0, t_sec - 5.0) / 18.0)))
@@ -365,7 +367,9 @@ async def ws_twin(websocket: WebSocket) -> None:
         twin = WorldTwin(pack, key=jax.random.PRNGKey(0))
         state = pack.state_spec.make_initial_state()
         try:
-            for step in range(300):
+            step = 0
+            while True:
+                step += 1
                 t_supply_k = float(293.15 + 0.6 * np.sin(step * 0.1))
                 t_return_k = float(305.15 + 1.2 * np.sin(step * 0.1))
                 t_peak_k = float(315.15 + 1.8 * np.sin(step * 0.08))
