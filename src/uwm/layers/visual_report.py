@@ -80,14 +80,17 @@ def _make_mesh_figure(pack: Any, top_design: Float[Array, "design_dim"] | None) 
 
     fig.update_layout(
         title="3D Design Geometry (DeepSDF Reconstruction)",
+        height=420,
         scene=dict(
             xaxis_title="X (m)",
             yaxis_title="Y (m)",
             zaxis_title="Z (m)",
             aspectmode="data",
         ),
-        margin=dict(l=0, r=0, b=0, t=30),
+        margin=dict(l=20, r=20, b=20, t=40),
         template="plotly_dark",
+        paper_bgcolor="#151d30",
+        plot_bgcolor="#151d30",
     )
     return fig
 
@@ -127,9 +130,12 @@ def _make_trajectory_figure(pack: Any, top_design: Float[Array, "design_dim"] | 
     )
     fig.update_layout(
         title="Approach & Touch-And-Go Trajectory Corridor",
+        height=420,
         scene=dict(xaxis_title="X (m)", yaxis_title="Y (m)", zaxis_title="Z (m)"),
-        margin=dict(l=0, r=0, b=0, t=30),
+        margin=dict(l=20, r=20, b=20, t=40),
         template="plotly_dark",
+        paper_bgcolor="#151d30",
+        plot_bgcolor="#151d30",
     )
     return fig
 
@@ -139,7 +145,13 @@ def _make_pareto_figure(campaign_result: dict[str, Any]) -> go.Figure:
     pdm = campaign_result.get("per_design_metrics", {})
     if not pdm or "mean" not in pdm:
         fig = go.Figure()
-        fig.update_layout(title="Multi-Objective Design Evaluation (N/A for Counterfactual Rollout)", template="plotly_dark")
+        fig.update_layout(
+            title="Multi-Objective Design Evaluation (N/A for Counterfactual Rollout)",
+            height=420,
+            template="plotly_dark",
+            paper_bgcolor="#151d30",
+            plot_bgcolor="#151d30",
+        )
         return fig
 
     means = np.asarray(pdm["mean"])
@@ -177,7 +189,11 @@ def _make_pareto_figure(campaign_result: dict[str, Any]) -> go.Figure:
         title="Multi-Objective Design Evaluation (Pareto Non-Dominated Front in Red)",
         xaxis_title=x_label,
         yaxis_title=y_label,
+        height=420,
+        margin=dict(l=50, r=30, b=50, t=50),
         template="plotly_dark",
+        paper_bgcolor="#151d30",
+        plot_bgcolor="#151d30",
     )
     return fig
 
@@ -187,7 +203,13 @@ def _make_requirement_bars(campaign_result: dict[str, Any]) -> go.Figure:
     pdm = campaign_result.get("per_design_metrics", {})
     if not pdm or "p_req" not in pdm:
         fig = go.Figure()
-        fig.update_layout(title="Requirement Satisfaction Probability (N/A for Counterfactual Rollout)", template="plotly_dark")
+        fig.update_layout(
+            title="Requirement Satisfaction Probability (N/A for Counterfactual Rollout)",
+            height=420,
+            template="plotly_dark",
+            paper_bgcolor="#151d30",
+            plot_bgcolor="#151d30",
+        )
         return fig
 
     p_req = np.asarray(pdm["p_req"])
@@ -213,7 +235,11 @@ def _make_requirement_bars(campaign_result: dict[str, Any]) -> go.Figure:
         xaxis_title="Requirement / Constraint",
         yaxis_title="Probability of Feasibility (P_req)",
         yaxis=dict(range=[0, 1.1]),
+        height=420,
+        margin=dict(l=50, r=30, b=50, t=50),
         template="plotly_dark",
+        paper_bgcolor="#151d30",
+        plot_bgcolor="#151d30",
     )
     return fig
 
@@ -243,7 +269,11 @@ def _make_sensitivity_tornado(campaign_result: dict[str, Any]) -> go.Figure:
         title="Global Sensitivity Tornado (Primary Failure / Outcome Drivers)",
         xaxis_title="Variance Contribution (Sobol Index)",
         yaxis_title="Scenario Parameter",
+        height=420,
+        margin=dict(l=100, r=30, b=50, t=50),
         template="plotly_dark",
+        paper_bgcolor="#151d30",
+        plot_bgcolor="#151d30",
     )
     return fig
 
@@ -253,7 +283,13 @@ def _make_uncertainty_fan(campaign_result: dict[str, Any]) -> go.Figure:
     pdm = campaign_result.get("per_design_metrics", {})
     if not pdm or "q50" not in pdm:
         fig = go.Figure()
-        fig.update_layout(title="Uncertainty Quantile Fan (N/A for Counterfactual Rollout)", template="plotly_dark")
+        fig.update_layout(
+            title="Uncertainty Quantile Fan (N/A for Counterfactual Rollout)",
+            height=420,
+            template="plotly_dark",
+            paper_bgcolor="#151d30",
+            plot_bgcolor="#151d30",
+        )
         return fig
 
     q05 = np.asarray(pdm["q05"])[:, 0]
@@ -313,7 +349,11 @@ def _make_uncertainty_fan(campaign_result: dict[str, Any]) -> go.Figure:
         title="Design Uncertainty Fan (Quantile Risk Envelopes)",
         xaxis_title="Candidate Design Index",
         yaxis_title="Objective Value",
+        height=420,
+        margin=dict(l=50, r=30, b=50, t=50),
         template="plotly_dark",
+        paper_bgcolor="#151d30",
+        plot_bgcolor="#151d30",
     )
     return fig
 
@@ -399,66 +439,107 @@ def generate_report(
     <title>UWM Decision Record: {manifest.run_id}</title>
     <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
     <style>
+        * {{ box-sizing: border-box; }}
         body {{
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            background-color: #1a1a1a;
-            color: #eeeeee;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #0b0f19;
+            color: #f1f5f9;
             margin: 0;
             padding: 24px;
+            line-height: 1.5;
         }}
         .container {{
-            max-width: 1300px;
+            max-width: 1400px;
             margin: 0 auto;
         }}
         .header {{
-            background: #222831;
-            padding: 24px;
-            border-radius: 8px;
+            background: linear-gradient(135deg, #111827 0%, #1a2234 100%);
+            padding: 24px 28px;
+            border-radius: 12px;
             margin-bottom: 24px;
-            border-left: 6px solid #00adb5;
+            border: 1px solid #1f2937;
+            border-left: 6px solid #06b6d4;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.3);
         }}
-        .header h1 {{ margin: 0 0 10px 0; font-size: 26px; }}
-        .header-meta {{ display: flex; gap: 20px; font-size: 14px; color: #aaaaaa; flex-wrap: wrap; }}
+        .header h1 {{ margin: 0 0 12px 0; font-size: 22px; font-weight: 700; color: #f9fafb; letter-spacing: -0.01em; }}
+        .header-meta {{ display: flex; gap: 12px 20px; font-size: 13px; color: #9ca3af; flex-wrap: wrap; align-items: center; }}
+        .meta-item {{ display: inline-flex; gap: 6px; align-items: center; background: rgba(255,255,255,0.03); padding: 5px 12px; border-radius: 6px; border: 1px solid #1f2937; }}
+        .meta-item strong {{ color: #cbd5e1; }}
         .grid {{
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(580px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(520px, 1fr));
             gap: 24px;
-            margin-bottom: 24px;
+            margin-bottom: 28px;
+        }}
+        @media (max-width: 1100px) {{
+            .grid {{
+                grid-template-columns: 1fr;
+            }}
         }}
         .card {{
-            background: #222831;
-            padding: 20px;
-            border-radius: 8px;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            background: #111827;
+            border: 1px solid #1f2937;
+            padding: 20px 22px;
+            border-radius: 12px;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+            min-height: 520px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            transition: border-color 0.2s;
+        }}
+        .card:hover {{
+            border-color: #374151;
         }}
         .card h2 {{
-            margin-top: 0;
-            font-size: 18px;
-            border-bottom: 1px solid #393e46;
-            padding-bottom: 8px;
-            color: #00adb5;
+            margin: 0 0 16px 0;
+            font-size: 15px;
+            font-weight: 600;
+            border-bottom: 1px solid #1f2937;
+            padding-bottom: 10px;
+            color: #38bdf8;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }}
+        .chart-wrapper {{
+            flex: 1;
+            min-height: 440px;
+            height: 440px;
+            width: 100%;
+            position: relative;
+        }}
+        .chart-wrapper .plotly-graph-div,
+        .chart-wrapper .js-plotly-plot {{
+            min-height: 440px !important;
+            height: 440px !important;
+            width: 100% !important;
         }}
         .badge {{
-            display: inline-block;
-            padding: 4px 10px;
-            border-radius: 4px;
-            font-weight: bold;
-            font-size: 12px;
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 10px;
+            border-radius: 9999px;
+            font-weight: 600;
+            font-size: 11px;
+            letter-spacing: 0.02em;
         }}
-        .badge.success {{ background-color: #00adb5; color: #111; }}
-        .badge.warning {{ background-color: #ff2e63; color: #fff; }}
-        .success-badge {{ color: #00adb5; font-weight: 500; }}
+        .badge.success {{ background-color: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.3); }}
+        .badge.warning {{ background-color: rgba(244, 63, 94, 0.15); color: #f43f5e; border: 1px solid rgba(244, 63, 94, 0.3); }}
+        .success-badge {{ color: #10b981; font-weight: 500; font-size: 13px; margin: 8px 0; }}
         .report-table {{
             width: 100%;
             border-collapse: collapse;
-            font-size: 13px;
+            font-size: 12px;
+            margin-top: 8px;
         }}
         .report-table th, .report-table td {{
-            padding: 8px 12px;
-            border-bottom: 1px solid #393e46;
+            padding: 10px 14px;
+            border-bottom: 1px solid #1f2937;
             text-align: left;
         }}
-        .report-table th {{ background: #1a1a1a; color: #00adb5; }}
+        .report-table th {{ background: #0b0f19; color: #38bdf8; font-weight: 600; text-transform: uppercase; font-size: 11px; letter-spacing: 0.05em; }}
+        .report-table tr:hover td {{ background: rgba(255,255,255,0.02); }}
     </style>
 </head>
 <body>
@@ -466,42 +547,54 @@ def generate_report(
     <div class="header">
         <h1>UWM Decision Record & Generative Design Dossier</h1>
         <div class="header-meta">
-            <div><strong>Run ID:</strong> {manifest.run_id}</div>
-            <div><strong>Domain Pack:</strong> {manifest.domain_pack}</div>
-            <div><strong>Status:</strong> {manifest.status}</div>
-            <div><strong>Oracle Status:</strong> {verification_badge}</div>
-            <div><strong>Created:</strong> {manifest.created_at}</div>
+            <span class="meta-item"><strong>Run ID:</strong> {manifest.run_id}</span>
+            <span class="meta-item"><strong>Domain:</strong> {manifest.domain_pack}</span>
+            <span class="meta-item"><strong>Status:</strong> {manifest.status}</span>
+            <span class="meta-item"><strong>Oracle Verification:</strong> {verification_badge}</span>
+            <span class="meta-item"><strong>Generated:</strong> {manifest.created_at}</span>
         </div>
     </div>
 
     <div class="grid">
         <div class="card">
             <h2>1. Top Design Geometry</h2>
-            {fig_mesh.to_html(full_html=False, include_plotlyjs=False)}
+            <div class="chart-wrapper">
+                {fig_mesh.to_html(full_html=False, include_plotlyjs=False, default_height="440px")}
+            </div>
         </div>
         <div class="card">
             <h2>2. Approach & Contact Dynamics Corridor</h2>
-            {fig_traj.to_html(full_html=False, include_plotlyjs=False)}
+            <div class="chart-wrapper">
+                {fig_traj.to_html(full_html=False, include_plotlyjs=False, default_height="440px")}
+            </div>
         </div>
         <div class="card">
             <h2>3. Multi-Objective Pareto Optimization Front</h2>
-            {fig_pareto.to_html(full_html=False, include_plotlyjs=False)}
+            <div class="chart-wrapper">
+                {fig_pareto.to_html(full_html=False, include_plotlyjs=False, default_height="440px")}
+            </div>
         </div>
         <div class="card">
             <h2>4. Requirement Satisfaction Probability (P_req)</h2>
-            {fig_req.to_html(full_html=False, include_plotlyjs=False)}
+            <div class="chart-wrapper">
+                {fig_req.to_html(full_html=False, include_plotlyjs=False, default_height="440px")}
+            </div>
         </div>
         <div class="card">
             <h2>5. Global Sensitivity & Failure Drivers (Sobol)</h2>
-            {fig_tornado.to_html(full_html=False, include_plotlyjs=False)}
+            <div class="chart-wrapper">
+                {fig_tornado.to_html(full_html=False, include_plotlyjs=False, default_height="440px")}
+            </div>
         </div>
         <div class="card">
             <h2>6. Objective Uncertainty Fan Envelopes</h2>
-            {fig_fan.to_html(full_html=False, include_plotlyjs=False)}
+            <div class="chart-wrapper">
+                {fig_fan.to_html(full_html=False, include_plotlyjs=False, default_height="440px")}
+            </div>
         </div>
     </div>
 
-    <div class="card">
+    <div class="card" style="min-height: auto;">
         <h2>7. Worst-Case Failure Scenario Gallery</h2>
         {failures_html}
     </div>

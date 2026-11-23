@@ -93,9 +93,13 @@
         /* Main Workspace Grid */
         .workspace {
             display: grid;
-            grid-template-columns: 460px 1fr;
+            grid-template-columns: 420px 1fr;
             flex: 1;
             overflow: hidden;
+            transition: grid-template-columns 0.3s ease;
+        }
+        .workspace.sidebar-collapsed {
+            grid-template-columns: 0 1fr;
         }
         /* Left Controller Column */
         .controller-col {
@@ -106,6 +110,10 @@
             flex-direction: column;
             gap: 20px;
             overflow-y: auto;
+            min-width: 420px;
+        }
+        .workspace.sidebar-collapsed .controller-col {
+            display: none;
         }
         .section-header {
             font-size: 13px;
@@ -278,11 +286,12 @@
             <div class="status-pill">
                 <span class="pulse-dot"></span> Sub-5ms JAX Engine Online
             </div>
+            <button onclick="toggleSidebar()" class="btn-link" id="btnToggleSidebar">◨ Focus View</button>
             <a href="/runs" target="_blank" class="btn-link">All Artifacts (runs) ↗</a>
         </div>
     </nav>
 
-    <div class="workspace">
+    <div class="workspace" id="mainWorkspace">
         <!-- Left: Interactive Mission Controller -->
         <div class="controller-col">
             <div>
@@ -293,6 +302,7 @@
                     
                     <div class="preset-pills">
                         <span class="preset-pill" onclick="setQuery('design a structural beam bridge with span 5 m, maximum stress 250 mpa, mass below 500 kg')">Structural FEA</span>
+                        <span class="preset-pill" onclick="setQuery('design datacenter cooling setpoints for 35 kW IT load under ASHRAE A1 limits')">Datacenter Thermal</span>
                         <span class="preset-pill" onclick="setQuery('design a sample collector for a 500 m asteroid, at least 60 g, contact speed below 0.2 m/s, mass below 5 kg')">Asteroid Sampler</span>
                         <span class="preset-pill" onclick="setQuery('what-if solar flare increases drag by 25%')">What-If Counterfactual</span>
                     </div>
@@ -336,7 +346,10 @@
         <div class="viewport-col">
             <div class="viewport-header">
                 <div class="viewport-title" id="reportHeader">Pareto Verification & 3D Interactive Report</div>
-                <a id="btnExternal" href="/report/latest" target="_blank" class="btn-link">Open Fullscreen ↗</a>
+                <div style="display: flex; gap: 8px;">
+                    <button onclick="document.getElementById('reportFrame').contentWindow.location.reload()" class="btn-link" title="Reload current view">Reload ⟳</button>
+                    <a id="btnExternal" href="/report/latest" target="_blank" class="btn-link">Open Fullscreen ↗</a>
+                </div>
             </div>
             <div class="report-frame-wrapper">
                 <iframe id="reportFrame" src="/report/latest"></iframe>
@@ -406,6 +419,17 @@
                 btnRun.disabled = false;
                 btnSpinner.style.display = "none";
                 btnText.innerText = "Synthesize & Verify Design Loop";
+            }
+        }
+
+        function toggleSidebar() {
+            const ws = document.getElementById("mainWorkspace");
+            const btn = document.getElementById("btnToggleSidebar");
+            ws.classList.toggle("sidebar-collapsed");
+            if (ws.classList.contains("sidebar-collapsed")) {
+                btn.innerText = "◧ Show Controller";
+            } else {
+                btn.innerText = "◨ Focus View";
             }
         }
 
