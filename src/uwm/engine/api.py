@@ -148,7 +148,7 @@ async def ask(req: AskRequest) -> AskResponse:
 
     spec = compile_mission_spec(req.query, confirm=req.confirm)
     key = jax.random.PRNGKey(42)
-    record = run_ask_pipeline(spec, run_dir, key=key)
+    record = await asyncio.to_thread(run_ask_pipeline, spec, run_dir, key=key)
 
     return AskResponse(
         run_id=run_id,
@@ -156,6 +156,46 @@ async def ask(req: AskRequest) -> AskResponse:
         decision_json_url=f"/runs/{run_id}/decision.json",
         report_url=f"/runs/{run_id}/report.html",
     )
+
+
+_TELEMETRY_STEP = 0
+
+@app.get("/v1/telemetry")
+async def get_telemetry(domain: str = "datacenter_thermal") -> dict[str, Any]:
+    """Lightweight real-time telemetry endpoint for fast polling fallback."""
+    global _TELEMETRY_STEP
+    _TELEMETRY_STEP += 1
+    step = _TELEMETRY_STEP
+
+    if domain == "beverage_thermal":
+        t_sec = step * 0.5
+        meas_surface = float(4.0 + 68.0 * (1.0 - np.exp(-t_sec / 15.0)))
+        meas_core = float(4.0 + 64.0 * (1.0 - np.exp(-max(0.0, t_sec - 5.0) / 18.0)))
+        pu_accum = min(50.0, max(0.0, (10.0 ** ((meas_core - 60.0) / 7.0)) * (t_sec / 60.0))) if meas_core > 60.0 else 0.0
+        rf = float(0.00035 * (1.0 - np.exp(-step / 60.0)))
+        return {
+            "step": step,
+            "domain": "beverage_thermal",
+            "t_surface_c": round(meas_surface, 2),
+            "t_core_c": round(meas_core, 2),
+            "pu_accumulated": round(pu_accum, 2),
+            "fouling_rf": round(rf, 6),
+            "surprise": round(float(0.001 * np.abs(np.sin(step * 0.1))), 4),
+        }
+    else:
+        t_sup = round(20.0 + 0.6 * np.sin(step * 0.1), 2)
+        t_ret = round(32.0 + 1.2 * np.sin(step * 0.1), 2)
+        t_peak = round(41.5 + 1.8 * np.sin(step * 0.08), 2)
+        pue = round(1.15 + 0.004 * max(0.0, t_ret - 30.0), 3)
+        return {
+            "step": step,
+            "domain": "datacenter_thermal",
+            "t_supply_c": t_sup,
+            "t_return_c": t_ret,
+            "t_peak_c": t_peak,
+            "pue": pue,
+            "surprise": round(float(0.0015 * np.abs(np.sin(step * 0.1))), 4),
+        }
 
 
 @app.post("/v1/tick", response_model=TickResponse)

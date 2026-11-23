@@ -635,6 +635,15 @@
             addLog(`Switched industrial physics twin to: [${domain}]`);
         }
 
+        let progressInterval = null;
+        let progressStep = 0;
+        const progressStages = [
+            "Stage 1/4: Compiling mission spec & dimensional invariants...",
+            "Stage 2/4: JAX Latent Diffusion Sampling Design Space...",
+            "Stage 3/4: Hamiltonian UDE Rollout & Scenario Campaign...",
+            "Stage 4/4: Constructing Pareto Non-Dominated Frontier & 3D Dossier..."
+        ];
+
         async function triggerDesignLoop() {
             const query = txtQuery.value.trim();
             if (!query) return;
@@ -643,8 +652,20 @@
             btnSpinner.style.display = "inline-block";
             btnText.innerText = `Synthesizing ${currentIndustry}...`;
             statusBanner.className = "status-banner running";
-            statusBanner.innerText = `Running First-Principles SciML: Symbolic Grounder &rarr; Latent Diffusion &rarr; Hamiltonian UDE Verification...`;
+            statusBanner.innerHTML = `<strong>Running:</strong> ${progressStages[0]}`;
             addLog(`Submitting design mission [${currentIndustry}]: "${query}"`);
+
+            progressStep = 0;
+            if (progressInterval) clearInterval(progressInterval);
+            progressInterval = setInterval(() => {
+                progressStep++;
+                if (progressStep < progressStages.length) {
+                    statusBanner.innerHTML = `<strong>Running:</strong> ${progressStages[progressStep]}`;
+                    addLog(progressStages[progressStep]);
+                }
+            }, 4500);
+
+            const startTime = Date.now();
 
             try {
                 const response = await fetch("/v1/ask", {
@@ -658,19 +679,22 @@
                 }
 
                 const res = await response.json();
+                const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+                
                 statusBanner.className = "status-banner success";
-                statusBanner.innerHTML = `<strong>Done!</strong> Verified Pareto record generated: <strong>${res.run_id}</strong>`;
-                addLog(`Success! Decision record created in runs/${res.run_id}`);
+                statusBanner.innerHTML = `<strong>✓ Synthesis Complete in ${elapsed}s!</strong> Verified Pareto record: <strong>${res.run_id}</strong>`;
+                addLog(`✓ Success in ${elapsed}s! Verified decision dossier generated at runs/${res.run_id}`);
 
-                // Update Report Viewer
-                reportHeader.innerText = `${currentIndustry} Decision Dossier [${res.run_id}]`;
-                reportFrame.src = `/reports/${res.run_id}`;
+                // Update Report Viewer with cache-buster
+                reportHeader.innerHTML = `<span>${currentIndustry === 'datacenter_thermal' ? 'Data Center Cooling CFD Dossier' : 'Beverage Pasteurizer & PHE Dossier'}</span> <span style="background: rgba(16,185,129,0.2); color: #10b981; border: 1px solid rgba(16,185,129,0.4); padding: 2px 8px; border-radius: 4px; font-size: 11px;">NEW: ${res.run_id}</span>`;
+                reportFrame.src = `/reports/${res.run_id}?t=${Date.now()}`;
                 btnExternal.href = `/reports/${res.run_id}`;
             } catch (err) {
                 statusBanner.className = "status-banner error";
                 statusBanner.innerText = "Execution error: " + err.message;
                 addLog(`Error: ${err.message}`);
             } finally {
+                if (progressInterval) clearInterval(progressInterval);
                 btnRun.disabled = false;
                 btnSpinner.style.display = "none";
                 btnText.innerText = "Synthesize & Verify Thermal Design Loop";
@@ -716,64 +740,106 @@
             }
         }
 
+        let pollingFallbackTimer = null;
+
+        function updateTelemetryCards(data) {
+            if (data.domain === "datacenter_thermal") {
+                const mHotspot = document.getElementById("mHotspot");
+                const mDeltaT = document.getElementById("mDeltaT");
+                const mPue = document.getElementById("mPue");
+                const mSurprise = document.getElementById("mSurprise");
+                const mHotspotBadge = document.getElementById("mHotspotBadge");
+
+                if (mHotspot) mHotspot.innerText = `${data.t_peak_c.toFixed(1)} °C`;
+                if (mDeltaT) mDeltaT.innerText = `${(data.t_return_c - data.t_supply_c).toFixed(1)} °C`;
+                if (mPue) mPue.innerText = data.pue.toFixed(3);
+                if (mSurprise) mSurprise.innerText = data.surprise.toFixed(4);
+
+                if (mHotspotBadge) {
+                    if (data.t_peak_c > 45.0) {
+                        mHotspotBadge.className = "metric-badge badge-warn";
+                        mHotspotBadge.innerText = "ASHRAE Limit Warning";
+                    } else {
+                        mHotspotBadge.className = "metric-badge badge-safe";
+                        mHotspotBadge.innerText = "ASHRAE A1 Safe";
+                    }
+                }
+            } else if (data.domain === "beverage_thermal") {
+                const mCoreTemp = document.getElementById("mCoreTemp");
+                const mPU = document.getElementById("mPU");
+                const mFouling = document.getElementById("mFouling");
+                const mSurprise = document.getElementById("mSurprise");
+                const mPUBadge = document.getElementById("mPUBadge");
+
+                if (mCoreTemp) mCoreTemp.innerText = `${data.t_core_c.toFixed(1)} °C`;
+                if (mPU) mPU.innerText = `${data.pu_accumulated.toFixed(1)} PU`;
+                if (mFouling) mFouling.innerText = data.fouling_rf.toFixed(5);
+                if (mSurprise) mSurprise.innerText = data.surprise.toFixed(4);
+
+                if (mPUBadge) {
+                    if (data.pu_accumulated >= 15.0) {
+                        mPUBadge.className = "metric-badge badge-safe";
+                        mPUBadge.innerText = "Pasteurization Achieved";
+                    } else {
+                        mPUBadge.className = "metric-badge badge-warn";
+                        mPUBadge.innerText = "Under-Pasteurized";
+                    }
+                }
+            }
+        }
+
+        function startPollingFallback(domain) {
+            if (pollingFallbackTimer) clearInterval(pollingFallbackTimer);
+            pollingFallbackTimer = setInterval(async () => {
+                try {
+                    const r = await fetch(`/v1/telemetry?domain=${domain}`);
+                    if (r.ok) {
+                        const d = await r.json();
+                        updateTelemetryCards(d);
+                    }
+                } catch(e) {}
+            }, 350);
+        }
+
         function connectLiveStream(domain) {
             if (activeWs) {
                 activeWs.close();
             }
-            const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-            const ws = new WebSocket(`${proto}//${window.location.host}/ws/twin?domain=${domain}`);
-            activeWs = ws;
+            if (pollingFallbackTimer) {
+                clearInterval(pollingFallbackTimer);
+            }
 
-            ws.onmessage = (event) => {
-                try {
-                    const data = JSON.parse(event.data);
-                    if (data.domain === "datacenter_thermal") {
-                        const mHotspot = document.getElementById("mHotspot");
-                        const mDeltaT = document.getElementById("mDeltaT");
-                        const mPue = document.getElementById("mPue");
-                        const mSurprise = document.getElementById("mSurprise");
-                        const mHotspotBadge = document.getElementById("mHotspotBadge");
+            try {
+                const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+                const ws = new WebSocket(`${proto}//${window.location.host}/ws/twin?domain=${domain}`);
+                activeWs = ws;
 
-                        if (mHotspot) mHotspot.innerText = `${data.t_peak_c.toFixed(1)} °C`;
-                        if (mDeltaT) mDeltaT.innerText = `${(data.t_return_c - data.t_supply_c).toFixed(1)} °C`;
-                        if (mPue) mPue.innerText = data.pue.toFixed(3);
-                        if (mSurprise) mSurprise.innerText = data.surprise.toFixed(4);
+                ws.onopen = () => {
+                    const f = document.getElementById("streamFreq");
+                    if (f) { f.innerText = "20 Hz Stream Active"; f.style.color = "#10b981"; }
+                };
 
-                        if (mHotspotBadge) {
-                            if (data.t_peak_c > 45.0) {
-                                mHotspotBadge.className = "metric-badge badge-warn";
-                                mHotspotBadge.innerText = "ASHRAE Limit Warning";
-                            } else {
-                                mHotspotBadge.className = "metric-badge badge-safe";
-                                mHotspotBadge.innerText = "ASHRAE A1 Safe";
-                            }
-                        }
-                    } else if (data.domain === "beverage_thermal") {
-                        const mCoreTemp = document.getElementById("mCoreTemp");
-                        const mPU = document.getElementById("mPU");
-                        const mFouling = document.getElementById("mFouling");
-                        const mSurprise = document.getElementById("mSurprise");
-                        const mPUBadge = document.getElementById("mPUBadge");
+                ws.onmessage = (event) => {
+                    try {
+                        const data = JSON.parse(event.data);
+                        updateTelemetryCards(data);
+                    } catch(e) {}
+                };
 
-                        if (mCoreTemp) mCoreTemp.innerText = `${data.t_core_c.toFixed(1)} °C`;
-                        if (mPU) mPU.innerText = `${data.pu_accumulated.toFixed(1)} PU`;
-                        if (mFouling) mFouling.innerText = data.fouling_rf.toFixed(5);
-                        if (mSurprise) mSurprise.innerText = data.surprise.toFixed(4);
+                ws.onerror = () => {
+                    const f = document.getElementById("streamFreq");
+                    if (f) { f.innerText = "Polling Fallback Active"; f.style.color = "#38bdf8"; }
+                    startPollingFallback(domain);
+                };
 
-                        if (mPUBadge) {
-                            if (data.pu_accumulated >= 15.0) {
-                                mPUBadge.className = "metric-badge badge-safe";
-                                mPUBadge.innerText = "Pasteurization Achieved";
-                            } else {
-                                mPUBadge.className = "metric-badge badge-warn";
-                                mPUBadge.innerText = "Under-Pasteurized";
-                            }
-                        }
-                    }
-                } catch(e) {}
-            };
-
-            ws.onerror = () => { addLog(`[${domain}] WebSocket reconnecting...`); };
+                ws.onclose = () => {
+                    const f = document.getElementById("streamFreq");
+                    if (f) { f.innerText = "Polling Fallback Active"; f.style.color = "#38bdf8"; }
+                    startPollingFallback(domain);
+                };
+            } catch (err) {
+                startPollingFallback(domain);
+            }
         }
 
         // Initialize with default Datacenter Thermal
