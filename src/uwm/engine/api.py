@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import json
 import struct
 import uuid
 from pathlib import Path
 from typing import Any
 import jax
 import jax.numpy as jnp
+import numpy as np
 from fastapi import FastAPI, HTTPException, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -14,7 +17,8 @@ from pydantic import BaseModel
 
 from uwm.engine.ask import compile_mission_spec, run_ask_pipeline
 from uwm.engine.world_twin import WorldTwin, system_tick
-from uwm.packs.asteroid_sampler.pack import AsteroidPack
+from uwm.packs.datacenter_thermal.pack import DatacenterThermalPack
+from uwm.packs.beverage_thermal.pack import BeverageThermalPack
 
 app = FastAPI(title="UWM API", version="0.1.0")
 
@@ -282,27 +286,72 @@ async def calibrate_api(req: CalibrateRequest) -> CalibrateResponse:
 @app.websocket("/ws/twin")
 async def ws_twin(websocket: WebSocket) -> None:
     await websocket.accept()
-    pack = AsteroidPack()
-    twin = WorldTwin(pack, key=jax.random.PRNGKey(0))
-    state = pack.state_spec.make_initial_state()
+    query_params = dict(websocket.query_params)
+    domain = query_params.get("domain", "datacenter_thermal")
 
-    try:
-        for step in range(100):
-            sensor = state.position + 0.01
-            state, action, surprise, diag = system_tick(
-                twin, state, None, sensor, key=jax.random.PRNGKey(step)
-            )
-            data = {
-                "step": step,
-                "position": state.position.tolist(),
-                "action": action.tolist(),
-                "surprise": float(surprise[0]),
-            }
-            await websocket.send_json(data)
-    except Exception:
-        pass
-    finally:
-        await websocket.close()
+    if domain == "beverage_thermal":
+        pack = BeverageThermalPack()
+        twin = WorldTwin(pack, key=jax.random.PRNGKey(0))
+        state = pack.state_spec.make_initial_state()
+        try:
+            for step in range(300):
+                t_sec = step * 0.5
+                meas_surface = float(4.0 + 68.0 * (1.0 - np.exp(-t_sec / 15.0)))
+                meas_core = float(4.0 + 64.0 * (1.0 - np.exp(-max(0.0, t_sec - 5.0) / 18.0)))
+                pu_inc = 10.0 ** ((meas_core - 60.0) / 7.0) * (0.5 / 60.0) if meas_core > 60.0 else 0.0
+                curr_pu = float(state.position[2]) + pu_inc
+                sensor = jnp.array([meas_surface, meas_core, curr_pu], dtype=jnp.float32)
+                state, action, surprise, diag = system_tick(
+                    twin, state, None, sensor, key=jax.random.PRNGKey(step)
+                )
+                rf = float(0.00035 * (1.0 - np.exp(-step / 60.0)))
+                data = {
+                    "step": step,
+                    "domain": "beverage_thermal",
+                    "t_surface_c": round(float(state.position[0]), 2),
+                    "t_core_c": round(float(state.position[1]), 2),
+                    "pu_accumulated": round(float(state.position[2]), 2),
+                    "fouling_rf": round(rf, 6),
+                    "surprise": round(float(surprise[0]), 4),
+                }
+                await websocket.send_json(data)
+                await asyncio.sleep(0.05)
+        except Exception:
+            pass
+        finally:
+            await websocket.close()
+    else:
+        pack = DatacenterThermalPack()
+        twin = WorldTwin(pack, key=jax.random.PRNGKey(0))
+        state = pack.state_spec.make_initial_state()
+        try:
+            for step in range(300):
+                t_supply_k = float(293.15 + 0.6 * np.sin(step * 0.1))
+                t_return_k = float(305.15 + 1.2 * np.sin(step * 0.1))
+                t_peak_k = float(315.15 + 1.8 * np.sin(step * 0.08))
+                sensor = jnp.array([t_supply_k, t_return_k, t_peak_k], dtype=jnp.float32)
+                state, action, surprise, diag = system_tick(
+                    twin, state, None, sensor, key=jax.random.PRNGKey(step)
+                )
+                t_sup_c = round(float(state.position[0] - 273.15), 2)
+                t_ret_c = round(float(state.position[1] - 273.15), 2)
+                t_peak_c = round(float(state.position[2] - 273.15), 2)
+                pue = round(1.15 + 0.004 * max(0.0, t_ret_c - 30.0), 3)
+                data = {
+                    "step": step,
+                    "domain": "datacenter_thermal",
+                    "t_supply_c": t_sup_c,
+                    "t_return_c": t_ret_c,
+                    "t_peak_c": t_peak_c,
+                    "pue": pue,
+                    "surprise": round(float(surprise[0]), 4),
+                }
+                await websocket.send_json(data)
+                await asyncio.sleep(0.05)
+        except Exception:
+            pass
+        finally:
+            await websocket.close()
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -316,11 +365,22 @@ async def dashboard() -> HTMLResponse:
 
 
 @app.get("/report/latest", response_class=HTMLResponse)
-async def latest_report() -> Any:
-    """Render the most recent run report."""
+async def latest_report(domain: str | None = None) -> Any:
+    """Render the most recent run report, optionally filtered by domain."""
     runs_dir = Path("runs").resolve()
     if runs_dir.exists():
         runs = sorted([d for d in runs_dir.iterdir() if d.is_dir()], key=lambda d: d.stat().st_mtime, reverse=True)
+        if domain:
+            for r in runs:
+                report_file = r / "report.html"
+                manifest_file = r / "manifest.json"
+                if report_file.exists() and manifest_file.exists():
+                    try:
+                        man = json.loads(manifest_file.read_text(encoding="utf-8"))
+                        if man.get("domain_pack") == domain:
+                            return FileResponse(str(report_file))
+                    except Exception:
+                        pass
         for r in runs:
             report_file = r / "report.html"
             if report_file.exists():
@@ -340,7 +400,7 @@ async def get_report(run_id: str) -> Any:
 @app.get("/runs", response_class=HTMLResponse)
 @app.get("/runs/", response_class=HTMLResponse)
 async def list_runs() -> HTMLResponse:
-    """Interactive index of all generated mission runs and artifacts."""
+    """Interactive index of generated mission runs and artifacts."""
     runs_dir = Path("runs").resolve()
     runs_data = []
     if runs_dir.exists():
@@ -348,16 +408,26 @@ async def list_runs() -> HTMLResponse:
             dec_file = d / "decision.json"
             rep_file = d / "report.html"
             man_file = d / "manifest.json"
+            domain_pack = "unknown"
+            if man_file.exists():
+                try:
+                    man = json.loads(man_file.read_text(encoding="utf-8"))
+                    domain_pack = man.get("domain_pack", "unknown")
+                except Exception:
+                    pass
             runs_data.append({
                 "name": d.name,
+                "domain": domain_pack,
                 "has_decision": dec_file.exists(),
                 "has_report": rep_file.exists(),
                 "has_manifest": man_file.exists(),
             })
 
+    # Highlight thermal industry runs
     rows = "".join([
         f"<tr>"
         f"<td><strong>{r['name']}</strong></td>"
+        f"<td><span style=\"background: {'rgba(6,182,212,0.2)' if 'thermal' in r['domain'] else 'rgba(100,116,139,0.2)'}; color: {'#38bdf8' if 'thermal' in r['domain'] else '#94a3b8'}; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: 600;\">{r['domain']}</span></td>"
         f"<td>{'<a href=\"/reports/' + r['name'] + '\" target=\"_blank\">View 3D Report</a>' if r['has_report'] else 'N/A'}</td>"
         f"<td>{'<a href=\"/runs/' + r['name'] + '/decision.json\" target=\"_blank\">decision.json</a>' if r['has_decision'] else 'N/A'}</td>"
         f"<td>{'<a href=\"/runs/' + r['name'] + '/manifest.json\" target=\"_blank\">manifest.json</a>' if r['has_manifest'] else 'N/A'}</td>"
@@ -368,23 +438,25 @@ async def list_runs() -> HTMLResponse:
     html = f"""<!DOCTYPE html>
 <html>
 <head>
-    <title>UWM Artifacts & Runs</title>
+    <title>UWM Industrial Thermal Twins - Runs & Artifacts</title>
     <style>
         body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0b0f19; color: #f1f5f9; padding: 30px; }}
-        h1 {{ color: #00f0ff; margin-bottom: 20px; }}
+        h1 {{ color: #00f0ff; margin-bottom: 8px; }}
+        p.subtitle {{ color: #94a3b8; font-size: 14px; margin-bottom: 24px; }}
         a {{ color: #00f0ff; text-decoration: none; }}
         a:hover {{ text-decoration: underline; }}
         table {{ width: 100%; border-collapse: collapse; background: #151d30; border-radius: 8px; overflow: hidden; }}
         th, td {{ padding: 14px; text-align: left; border-bottom: 1px solid #2a3b5c; }}
-        th {{ background: #1e2942; color: #94a3b8; font-size: 13px; text-transform: uppercase; }}
+        th {{ background: #1e2942; color: #94a3b8; font-size: 12px; text-transform: uppercase; }}
         tr:hover {{ background: #1a233a; }}
     </style>
 </head>
 <body>
-    <p><a href="/">← Back to Mission Control Dashboard</a></p><br/>
-    <h1>UWM Run Artifacts Explorer</h1>
+    <p><a href="/">← Back to Mission Control Dashboard</a></p>
+    <h1>UWM Industrial Thermal Models: Run Artifacts Explorer</h1>
+    <p class="subtitle">First-principles digital twin records for Data Center Thermal Management & Food/Beverage Pasteurization</p>
     <table>
-        <thead><tr><th>Run ID</th><th>Interactive Report</th><th>Decision Record</th><th>Manifest Signature</th></tr></thead>
+        <thead><tr><th>Run ID</th><th>Industry Domain</th><th>Interactive Report</th><th>Decision Record</th><th>Manifest Signature</th></tr></thead>
         <tbody>{rows}</tbody>
     </table>
 </body>

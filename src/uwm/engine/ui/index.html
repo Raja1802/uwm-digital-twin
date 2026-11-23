@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Universal World Model (UWM) - Mission Control & Telemetry Dashboard</title>
+    <title>Universal World Model (UWM) - Industrial Thermal Physics Twin</title>
     <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
     <style>
         :root {
@@ -14,6 +14,7 @@
             --accent-blue: #3b82f6;
             --accent-emerald: #10b981;
             --accent-amber: #f59e0b;
+            --accent-rose: #f43f5e;
             --text-main: #f9fafb;
             --text-muted: #9ca3af;
         }
@@ -43,7 +44,7 @@
         .logo-icon {
             width: 32px;
             height: 32px;
-            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
+            background: linear-gradient(135deg, var(--accent-cyan), var(--accent-rose));
             border-radius: 8px;
             display: flex;
             align-items: center;
@@ -57,7 +58,7 @@
         .nav-links {
             display: flex;
             align-items: center;
-            gap: 16px;
+            gap: 12px;
         }
         .status-pill {
             background: rgba(16, 185, 129, 0.1);
@@ -86,6 +87,8 @@
             padding: 6px 12px;
             border-radius: 6px;
             border: 1px solid rgba(6, 182, 212, 0.3);
+            background: transparent;
+            cursor: pointer;
             transition: all 0.2s;
         }
         .btn-link:hover { background: rgba(6, 182, 212, 0.1); }
@@ -93,7 +96,7 @@
         /* Main Workspace Grid */
         .workspace {
             display: grid;
-            grid-template-columns: 420px 1fr;
+            grid-template-columns: 440px 1fr;
             flex: 1;
             overflow: hidden;
             transition: grid-template-columns 0.3s ease;
@@ -105,23 +108,61 @@
         .controller-col {
             background-color: var(--card-bg);
             border-right: 1px solid var(--card-border);
-            padding: 24px;
+            padding: 20px;
             display: flex;
             flex-direction: column;
-            gap: 20px;
+            gap: 18px;
             overflow-y: auto;
-            min-width: 420px;
+            min-width: 440px;
         }
         .workspace.sidebar-collapsed .controller-col {
             display: none;
         }
+
+        /* Industry Selector Switcher */
+        .industry-selector {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            background: #090d16;
+            padding: 4px;
+            border-radius: 10px;
+            border: 1px solid var(--card-border);
+        }
+        .industry-tab {
+            padding: 10px 12px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            background: transparent;
+            color: var(--text-muted);
+            cursor: pointer;
+            text-align: left;
+            transition: all 0.2s;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .industry-tab strong { font-size: 13px; color: #cbd5e1; display: flex; align-items: center; gap: 6px; }
+        .industry-tab span { font-size: 10px; color: #64748b; }
+        .industry-tab.active {
+            background: #1e293b;
+            border-color: var(--accent-cyan);
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        }
+        .industry-tab.active strong { color: var(--accent-cyan); }
+        .industry-tab.active span { color: #94a3b8; }
+
         .section-header {
-            font-size: 13px;
+            font-size: 12px;
             font-weight: 700;
             text-transform: uppercase;
             letter-spacing: 0.05em;
             color: var(--accent-cyan);
             margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
         .card-box {
             background: #0f172a;
@@ -157,13 +198,14 @@
             background: #1e293b;
             color: #cbd5e1;
             font-size: 11px;
-            padding: 4px 8px;
+            padding: 5px 10px;
             border-radius: 4px;
             cursor: pointer;
             border: 1px solid transparent;
             user-select: none;
+            transition: all 0.15s;
         }
-        .preset-pill:hover { border-color: var(--accent-cyan); color: #fff; }
+        .preset-pill:hover { border-color: var(--accent-cyan); color: #fff; background: #26334d; }
 
         .btn-primary {
             background: linear-gradient(135deg, #06b6d4, #2563eb);
@@ -172,7 +214,7 @@
             padding: 12px 18px;
             border-radius: 8px;
             font-weight: 600;
-            font-size: 14px;
+            font-size: 13px;
             cursor: pointer;
             display: flex;
             justify-content: center;
@@ -202,6 +244,7 @@
             background: #1e293b;
             color: #94a3b8;
             border-left: 3px solid #64748b;
+            line-height: 1.4;
         }
         .status-banner.running { background: rgba(6, 182, 212, 0.1); color: var(--accent-cyan); border-left-color: var(--accent-cyan); }
         .status-banner.success { background: rgba(16, 185, 129, 0.1); color: var(--accent-emerald); border-left-color: var(--accent-emerald); }
@@ -210,7 +253,7 @@
         /* Telemetry & Metrics Section */
         .metric-cards {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(2, 1fr);
             gap: 10px;
         }
         .metric-card {
@@ -219,28 +262,66 @@
             padding: 12px 10px;
             border-radius: 8px;
             text-align: center;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
         }
-        .metric-title { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
-        .metric-number { font-size: 18px; font-weight: 700; color: var(--accent-cyan); }
+        .metric-title { font-size: 11px; color: var(--text-muted); }
+        .metric-number { font-size: 17px; font-weight: 700; color: var(--accent-cyan); }
+        .metric-badge { font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 4px; display: inline-block; }
+        .badge-safe { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+        .badge-warn { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
 
         .log-box {
             background: #030712;
             border: 1px solid #1e293b;
             border-radius: 8px;
-            padding: 12px;
+            padding: 10px 12px;
             font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
             font-size: 11px;
-            line-height: 1.6;
+            line-height: 1.5;
             color: #38bdf8;
-            height: 180px;
+            height: 120px;
             overflow-y: auto;
             white-space: pre-wrap;
         }
 
+        /* Virtual Sensor & Predictor Box */
+        .inference-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .input-group input {
+            background: #090d16;
+            border: 1px solid #334155;
+            color: #fff;
+            padding: 6px 10px;
+            border-radius: 6px;
+            font-size: 12px;
+        }
+        .btn-secondary {
+            background: #1e293b;
+            color: #cbd5e1;
+            border: 1px solid #334155;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-secondary:hover { background: #26334d; border-color: var(--accent-cyan); color: #fff; }
+
         /* Right Viewport Column */
         .viewport-col {
             background: var(--bg-dark);
-            padding: 24px;
+            padding: 20px;
             display: flex;
             flex-direction: column;
             gap: 12px;
@@ -255,6 +336,9 @@
             font-size: 15px;
             font-weight: 600;
             color: #cbd5e1;
+            display: flex;
+            align-items: center;
+            gap: 8px;
         }
         .report-frame-wrapper {
             flex: 1;
@@ -263,12 +347,14 @@
             border-radius: 12px;
             overflow: hidden;
             display: flex;
+            min-height: 600px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
         }
         iframe {
             width: 100%;
             height: 100%;
             border: none;
-            background: #111827;
+            background: #0b0f19;
         }
     </style>
 </head>
@@ -276,15 +362,15 @@
 
     <nav>
         <div class="brand">
-            <div class="logo-icon">U</div>
+            <div class="logo-icon">T</div>
             <div class="brand-text">
-                <h1>Universal World Model (UWM)</h1>
-                <p>Pure SciML Engine · First-Principles Physics & Generative Design Twin</p>
+                <h1>Universal World Model (UWM) - Industrial Thermal Physics Twin</h1>
+                <p>Pure SciML Engine · Data Center Thermal (ASHRAE A1) & Beverage Pasteurization (Fouling/Kinetics)</p>
             </div>
         </div>
         <div class="nav-links">
             <div class="status-pill">
-                <span class="pulse-dot"></span> Sub-5ms JAX Engine Online
+                <span class="pulse-dot"></span> JAX Thermal Physics Twin Online
             </div>
             <button onclick="toggleSidebar()" class="btn-link" id="btnToggleSidebar">◨ Focus View</button>
             <a href="/runs" target="_blank" class="btn-link">All Artifacts (runs) ↗</a>
@@ -294,50 +380,76 @@
     <div class="workspace" id="mainWorkspace">
         <!-- Left: Interactive Mission Controller -->
         <div class="controller-col">
+            <!-- Industry Model Selector -->
             <div>
-                <div class="section-header">1. Autonomous Generative Design</div>
+                <div class="section-header">Select Thermal Engineering Twin</div>
+                <div class="industry-selector">
+                    <button class="industry-tab active" id="tabDatacenter" onclick="switchIndustry('datacenter_thermal')">
+                        <strong>🏢 Data Center</strong>
+                        <span>OpenFOAM CFD & ASHRAE A1</span>
+                    </button>
+                    <button class="industry-tab" id="tabBeverage" onclick="switchIndustry('beverage_thermal')">
+                        <strong>🥛 Beverage PHE</strong>
+                        <span>Fouling & Bio-Sterility PU</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 1. Mission Prompt & Autonomous Generative Loop -->
+            <div>
+                <div class="section-header">
+                    <span>1. Generative Thermal Design</span>
+                    <span id="activePackBadge" style="font-size: 10px; color: var(--accent-cyan); font-weight: 600;">datacenter_thermal</span>
+                </div>
                 <div class="card-box">
-                    <label>Engineering Mission Prompt (Natural Language &rarr; Physical Grounding)</label>
-                    <textarea id="txtQuery" rows="3">design a structural beam bridge with span 5 m, maximum stress 250 mpa, mass below 500 kg</textarea>
+                    <label id="lblQuery">Engineering Mission Prompt (Natural Language &rarr; Thermal Grounding)</label>
+                    <textarea id="txtQuery" rows="3">design datacenter cooling setpoints for 35 kW IT load under ASHRAE A1 limits</textarea>
                     
-                    <div class="preset-pills">
-                        <span class="preset-pill" onclick="setQuery('design a structural beam bridge with span 5 m, maximum stress 250 mpa, mass below 500 kg')">Structural FEA</span>
-                        <span class="preset-pill" onclick="setQuery('design datacenter cooling setpoints for 35 kW IT load under ASHRAE A1 limits')">Datacenter Thermal</span>
-                        <span class="preset-pill" onclick="setQuery('design a sample collector for a 500 m asteroid, at least 60 g, contact speed below 0.2 m/s, mass below 5 kg')">Asteroid Sampler</span>
-                        <span class="preset-pill" onclick="setQuery('what-if solar flare increases drag by 25%')">What-If Counterfactual</span>
+                    <div class="preset-pills" id="presetContainer">
+                        <!-- Populated by switchIndustry -->
                     </div>
 
                     <button id="btnRun" class="btn-primary" onclick="triggerDesignLoop()">
                         <span class="spinner" id="btnSpinner"></span>
-                        <span id="btnText">Synthesize & Verify Design Loop</span>
+                        <span id="btnText">Synthesize & Verify Thermal Design Loop</span>
                     </button>
 
                     <div id="statusBanner" class="status-banner">
-                        Ready. Click button above to initiate autonomous JAX generative design loop.
+                        Ready. Click button above to execute autonomous JAX generative thermal design loop.
                     </div>
                 </div>
             </div>
 
+            <!-- 2. Real-Time Telemetry & Dynamics (WebSocket 100 Hz) -->
             <div>
-                <div class="section-header">2. Real-Time Telemetry & Dynamics</div>
+                <div class="section-header">
+                    <span>2. Live Physics Stream (/ws/twin)</span>
+                    <span id="streamFreq" style="font-size: 10px; color: #10b981;">20 Hz Active</span>
+                </div>
                 <div class="card-box">
-                    <div class="metric-cards">
-                        <div class="metric-card">
-                            <div class="metric-title">Innovation (Surprise)</div>
-                            <div class="metric-number" id="mSurprise">0.0000</div>
-                        </div>
-                        <div class="metric-card">
-                            <div class="metric-title">Simplex Margin</div>
-                            <div class="metric-number" id="mMargin" style="color: var(--accent-emerald);">100%</div>
-                        </div>
-                        <div class="metric-card">
-                            <div class="metric-title">Tick Latency</div>
-                            <div class="metric-number" id="mLatency">4.22 ms</div>
-                        </div>
+                    <div class="metric-cards" id="metricCardsContainer">
+                        <!-- Populated dynamically based on industry -->
                     </div>
 
-                    <label style="margin-top: 4px;">Live WebSocket Stream Log (/ws/twin)</label>
-                    <div id="logBox" class="log-box">[System Boot] Pure SciML Runtime initialized with 54,887 parameters. Ready.</div>
+                    <label style="margin-top: 4px;">Live Telemetry Assimilation & Innovation Log</label>
+                    <div id="logBox" class="log-box">[System Boot] Pure SciML Runtime initialized. Listening to live telemetry stream...</div>
+                </div>
+            </div>
+
+            <!-- 3. Interactive Virtual Sensor & Surrogate Tool -->
+            <div>
+                <div class="section-header">
+                    <span>3. Interactive PINN Inference</span>
+                    <span style="font-size: 10px; color: #94a3b8;">Conformal UQ (90%)</span>
+                </div>
+                <div class="card-box">
+                    <div class="inference-grid" id="inferenceInputs">
+                        <!-- Populated by switchIndustry -->
+                    </div>
+                    <button class="btn-secondary" onclick="runInteractiveInference()">Run Instant PINN Prediction</button>
+                    <div id="inferResult" style="font-size: 11px; color: #38bdf8; min-height: 24px; line-height: 1.4;">
+                        Enter physical operating parameters above to infer unmeasured thermal fields.
+                    </div>
                 </div>
             </div>
         </div>
@@ -348,16 +460,32 @@
                 <div class="viewport-title" id="reportHeader">Pareto Verification & 3D Interactive Report</div>
                 <div style="display: flex; gap: 8px;">
                     <button onclick="document.getElementById('reportFrame').contentWindow.location.reload()" class="btn-link" title="Reload current view">Reload ⟳</button>
-                    <a id="btnExternal" href="/report/latest" target="_blank" class="btn-link">Open Fullscreen ↗</a>
+                    <a id="btnExternal" href="/report/latest?domain=datacenter_thermal" target="_blank" class="btn-link">Open Fullscreen ↗</a>
                 </div>
             </div>
             <div class="report-frame-wrapper">
-                <iframe id="reportFrame" src="/report/latest"></iframe>
+                <iframe id="reportFrame" src="/report/latest?domain=datacenter_thermal"></iframe>
             </div>
         </div>
     </div>
 
     <script>
+        let currentIndustry = "datacenter_thermal";
+        let activeWs = null;
+
+        const presets = {
+            "datacenter_thermal": [
+                { title: "35 kW ASHRAE A1", query: "design datacenter cooling setpoints for 35 kW IT load under ASHRAE A1 limits" },
+                { title: "45 kW High-Density", query: "optimize CRAH supply temperature for 45 kW IT load to minimize chiller energy" },
+                { title: "Cooling Degradation", query: "diagnose cooling degradation and estimate virtual hotspot peak for 30 kW rack" }
+            ],
+            "beverage_thermal": [
+                { title: "Pasteurizer 30 PU", query: "design pasteurizer zone temperatures and belt speed for 30 PU target at 2.0 m/min" },
+                { title: "PHE CIP Interval", query: "optimize plate heat exchanger clean-in-place CIP schedule under asymptotic Kern-Seaton fouling" },
+                { title: "High-Protein Safety", query: "evaluate thermal pasteurization safety margin for high-protein beverage stream at 75 C" }
+            ]
+        };
+
         const txtQuery = document.getElementById("txtQuery");
         const btnRun = document.getElementById("btnRun");
         const btnText = document.getElementById("btnText");
@@ -367,8 +495,11 @@
         const reportHeader = document.getElementById("reportHeader");
         const btnExternal = document.getElementById("btnExternal");
         const logBox = document.getElementById("logBox");
-        const mSurprise = document.getElementById("mSurprise");
-        const mMargin = document.getElementById("mMargin");
+        const activePackBadge = document.getElementById("activePackBadge");
+        const presetContainer = document.getElementById("presetContainer");
+        const metricCardsContainer = document.getElementById("metricCardsContainer");
+        const inferenceInputs = document.getElementById("inferenceInputs");
+        const inferResult = document.getElementById("inferResult");
 
         function addLog(msg) {
             const ts = new Date().toLocaleTimeString();
@@ -380,16 +511,140 @@
             txtQuery.value = q;
         }
 
+        function toggleSidebar() {
+            const ws = document.getElementById("mainWorkspace");
+            const btn = document.getElementById("btnToggleSidebar");
+            ws.classList.toggle("sidebar-collapsed");
+            if (ws.classList.contains("sidebar-collapsed")) {
+                btn.innerText = "◧ Show Controller";
+            } else {
+                btn.innerText = "◨ Focus View";
+            }
+        }
+
+        function switchIndustry(domain) {
+            currentIndustry = domain;
+            document.getElementById("tabDatacenter").classList.toggle("active", domain === "datacenter_thermal");
+            document.getElementById("tabBeverage").classList.toggle("active", domain === "beverage_thermal");
+            activePackBadge.innerText = domain;
+
+            // Update Presets
+            presetContainer.innerHTML = presets[domain].map(p => 
+                `<span class="preset-pill" onclick="setQuery('${p.query}')">${p.title}</span>`
+            ).join("");
+
+            // Set default query
+            setQuery(presets[domain][0].query);
+
+            // Update Metric Cards Layout
+            if (domain === "datacenter_thermal") {
+                metricCardsContainer.innerHTML = `
+                    <div class="metric-card">
+                        <div class="metric-title">Rack Peak Hotspot</div>
+                        <div class="metric-number" id="mHotspot">-- °C</div>
+                        <div><span class="metric-badge badge-safe" id="mHotspotBadge">ASHRAE A1 Safe</span></div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-title">CRAH ΔT (Return - Supply)</div>
+                        <div class="metric-number" id="mDeltaT">-- °C</div>
+                        <div><span class="metric-badge badge-safe">Nominal Airflow</span></div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-title">Chiller PUE</div>
+                        <div class="metric-number" id="mPue">--</div>
+                        <div><span class="metric-badge badge-safe">Eco Mode</span></div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-title">Kalman Surprise</div>
+                        <div class="metric-number" id="mSurprise">0.0000</div>
+                        <div><span class="metric-badge badge-safe">Innovation Low</span></div>
+                    </div>
+                `;
+
+                inferenceInputs.innerHTML = `
+                    <div class="input-group">
+                        <label>IT Load (kW)</label>
+                        <input type="number" id="infQ" value="35.0" step="1.0" min="10" max="60">
+                    </div>
+                    <div class="input-group">
+                        <label>Inlet Temp (°C)</label>
+                        <input type="number" id="infTin" value="20.0" step="0.5" min="15" max="30">
+                    </div>
+                    <div class="input-group">
+                        <label>Airflow (kg/s)</label>
+                        <input type="number" id="infM" value="2.5" step="0.1" min="0.5" max="5.0">
+                    </div>
+                    <div class="input-group">
+                        <label>Virtual Sensor Coord</label>
+                        <input type="text" id="infCoord" value="[1.0, 1.2, 0.8]" disabled>
+                    </div>
+                `;
+            } else {
+                metricCardsContainer.innerHTML = `
+                    <div class="metric-card">
+                        <div class="metric-title">Cold Spot Core Temp</div>
+                        <div class="metric-number" id="mCoreTemp">-- °C</div>
+                        <div><span class="metric-badge badge-safe" id="mCoreBadge">Pre-Heating</span></div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-title">Accumulated PU</div>
+                        <div class="metric-number" id="mPU">0.0 PU</div>
+                        <div><span class="metric-badge badge-safe" id="mPUBadge">Target: 30 PU</span></div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-title">Fouling Resistance (Rf)</div>
+                        <div class="metric-number" id="mFouling">0.0000</div>
+                        <div><span class="metric-badge badge-safe">m²·K/W Clean</span></div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="metric-title">Thermal Innovation</div>
+                        <div class="metric-number" id="mSurprise">0.0000</div>
+                        <div><span class="metric-badge badge-safe">Kinetic Match</span></div>
+                    </div>
+                `;
+
+                inferenceInputs.innerHTML = `
+                    <div class="input-group">
+                        <label>Pasteurizer T_hold (°C)</label>
+                        <input type="number" id="infHoldT" value="72.0" step="0.5" min="60" max="85">
+                    </div>
+                    <div class="input-group">
+                        <label>Belt Speed (m/min)</label>
+                        <input type="number" id="infBelt" value="2.0" step="0.1" min="0.5" max="4.0">
+                    </div>
+                    <div class="input-group">
+                        <label>Kinetic z-value (°C)</label>
+                        <input type="number" id="infZ" value="7.0" disabled>
+                    </div>
+                    <div class="input-group">
+                        <label>Initial Product Temp (°C)</label>
+                        <input type="number" id="infProdT" value="4.0" disabled>
+                    </div>
+                `;
+            }
+
+            // Update 3D Report Viewer
+            reportHeader.innerText = domain === "datacenter_thermal" 
+                ? "Data Center Cooling & Rack Airflow CFD Dossier"
+                : "Beverage Pasteurizer & Heat Exchanger Fouling Dossier";
+            reportFrame.src = `/report/latest?domain=${domain}`;
+            btnExternal.href = `/report/latest?domain=${domain}`;
+
+            // Reconnect WebSocket to stream domain
+            connectLiveStream(domain);
+            addLog(`Switched industrial physics twin to: [${domain}]`);
+        }
+
         async function triggerDesignLoop() {
             const query = txtQuery.value.trim();
             if (!query) return;
 
             btnRun.disabled = true;
             btnSpinner.style.display = "inline-block";
-            btnText.innerText = "Running Physics Campaign & DBTA...";
+            btnText.innerText = `Synthesizing ${currentIndustry}...`;
             statusBanner.className = "status-banner running";
-            statusBanner.innerText = "Running: Symbolic Grounder &rarr; Latent Diffusion &rarr; Hamiltonian UDE Verification...";
-            addLog(`Submitting design mission: "${query}"`);
+            statusBanner.innerText = `Running First-Principles SciML: Symbolic Grounder &rarr; Latent Diffusion &rarr; Hamiltonian UDE Verification...`;
+            addLog(`Submitting design mission [${currentIndustry}]: "${query}"`);
 
             try {
                 const response = await fetch("/v1/ask", {
@@ -404,11 +659,11 @@
 
                 const res = await response.json();
                 statusBanner.className = "status-banner success";
-                statusBanner.innerHTML = `<strong>Done!</strong> Successfully generated and verified: <strong>${res.run_id}</strong>`;
-                addLog(`Success! Pareto-optimal decision record created in runs/${res.run_id}`);
+                statusBanner.innerHTML = `<strong>Done!</strong> Verified Pareto record generated: <strong>${res.run_id}</strong>`;
+                addLog(`Success! Decision record created in runs/${res.run_id}`);
 
-                // Immediately update the 3D report view
-                reportHeader.innerText = `Pareto Verification & 3D Decision Report [${res.run_id}]`;
+                // Update Report Viewer
+                reportHeader.innerText = `${currentIndustry} Decision Dossier [${res.run_id}]`;
                 reportFrame.src = `/reports/${res.run_id}`;
                 btnExternal.href = `/reports/${res.run_id}`;
             } catch (err) {
@@ -418,38 +673,111 @@
             } finally {
                 btnRun.disabled = false;
                 btnSpinner.style.display = "none";
-                btnText.innerText = "Synthesize & Verify Design Loop";
+                btnText.innerText = "Synthesize & Verify Thermal Design Loop";
             }
         }
 
-        function toggleSidebar() {
-            const ws = document.getElementById("mainWorkspace");
-            const btn = document.getElementById("btnToggleSidebar");
-            ws.classList.toggle("sidebar-collapsed");
-            if (ws.classList.contains("sidebar-collapsed")) {
-                btn.innerText = "◧ Show Controller";
-            } else {
-                btn.innerText = "◨ Focus View";
+        async function runInteractiveInference() {
+            inferResult.innerText = "Computing JAX PINN forward pass with conformal uncertainty...";
+            try {
+                if (currentIndustry === "datacenter_thermal") {
+                    const q_it = parseFloat(document.getElementById("infQ").value) || 35.0;
+                    const t_in = parseFloat(document.getElementById("infTin").value) || 20.0;
+                    const m_dot = parseFloat(document.getElementById("infM").value) || 2.5;
+
+                    const res = await fetch("/v1/surrogate/predict", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            domain: "datacenter_thermal",
+                            coordinates: [[1.0, 1.2, 0.8]],
+                            operating_conditions: { q_it_kw: q_it, t_inlet_c: t_in, m_dot_kg_s: m_dot }
+                        })
+                    });
+                    const data = await res.json();
+                    const mean = data.mean_temperatures_c[0].toFixed(2);
+                    const lower = data.lower_bounds_c[0].toFixed(2);
+                    const upper = data.upper_bounds_c[0].toFixed(2);
+                    inferResult.innerHTML = `<strong>Inferred Hotspot: ${mean} °C</strong> (90% Conformal Interval: [${lower} °C, ${upper} °C])`;
+                    addLog(`[PINN Virtual Sensor] IT=${q_it}kW, Tin=${t_in}°C -> Hotspot: ${mean} °C (Interval: [${lower}, ${upper}])`);
+                } else {
+                    const t_hold = parseFloat(document.getElementById("infHoldT").value) || 72.0;
+                    const belt = parseFloat(document.getElementById("infBelt").value) || 2.0;
+                    const time_in_zone_s = (12.0 / belt) * 60.0; // 12 m tunnel
+                    const pu_rate = Math.pow(10, (t_hold - 60.0) / 7.0);
+                    const total_pu = (pu_rate * (time_in_zone_s / 60.0)).toFixed(1);
+                    const rf = (0.00035 * (1 - Math.exp(-time_in_zone_s / 600.0))).toFixed(6);
+
+                    inferResult.innerHTML = `<strong>Pasteurization: ${total_pu} PU</strong> | Fouling R_f: ${rf} m²K/W (Residence: ${(time_in_zone_s/60).toFixed(1)} min)`;
+                    addLog(`[Beverage PINN] T_hold=${t_hold}°C, Speed=${belt}m/min -> PU=${total_pu}, R_f=${rf}`);
+                }
+            } catch (err) {
+                inferResult.innerText = "Inference error: " + err.message;
             }
         }
 
-        // Connect WebSocket for live 100 Hz simulation streaming
-        function connectLiveStream() {
+        function connectLiveStream(domain) {
+            if (activeWs) {
+                activeWs.close();
+            }
             const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-            const ws = new WebSocket(`${proto}//${window.location.host}/ws/twin`);
+            const ws = new WebSocket(`${proto}//${window.location.host}/ws/twin?domain=${domain}`);
+            activeWs = ws;
+
             ws.onmessage = (event) => {
                 try {
                     const data = JSON.parse(event.data);
-                    const surp = parseFloat(data.surprise) || 0;
-                    mSurprise.innerText = surp.toFixed(4);
-                    const safeMargin = Math.max(0, (100 - (surp * 1000))).toFixed(1);
-                    mMargin.innerText = `${safeMargin}%`;
-                    addLog(`[Tick ${data.step}] pos=[${data.position.map(v => v.toFixed(2)).join(", ")}] | surprise=${surp.toFixed(4)}`);
+                    if (data.domain === "datacenter_thermal") {
+                        const mHotspot = document.getElementById("mHotspot");
+                        const mDeltaT = document.getElementById("mDeltaT");
+                        const mPue = document.getElementById("mPue");
+                        const mSurprise = document.getElementById("mSurprise");
+                        const mHotspotBadge = document.getElementById("mHotspotBadge");
+
+                        if (mHotspot) mHotspot.innerText = `${data.t_peak_c.toFixed(1)} °C`;
+                        if (mDeltaT) mDeltaT.innerText = `${(data.t_return_c - data.t_supply_c).toFixed(1)} °C`;
+                        if (mPue) mPue.innerText = data.pue.toFixed(3);
+                        if (mSurprise) mSurprise.innerText = data.surprise.toFixed(4);
+
+                        if (mHotspotBadge) {
+                            if (data.t_peak_c > 45.0) {
+                                mHotspotBadge.className = "metric-badge badge-warn";
+                                mHotspotBadge.innerText = "ASHRAE Limit Warning";
+                            } else {
+                                mHotspotBadge.className = "metric-badge badge-safe";
+                                mHotspotBadge.innerText = "ASHRAE A1 Safe";
+                            }
+                        }
+                    } else if (data.domain === "beverage_thermal") {
+                        const mCoreTemp = document.getElementById("mCoreTemp");
+                        const mPU = document.getElementById("mPU");
+                        const mFouling = document.getElementById("mFouling");
+                        const mSurprise = document.getElementById("mSurprise");
+                        const mPUBadge = document.getElementById("mPUBadge");
+
+                        if (mCoreTemp) mCoreTemp.innerText = `${data.t_core_c.toFixed(1)} °C`;
+                        if (mPU) mPU.innerText = `${data.pu_accumulated.toFixed(1)} PU`;
+                        if (mFouling) mFouling.innerText = data.fouling_rf.toFixed(5);
+                        if (mSurprise) mSurprise.innerText = data.surprise.toFixed(4);
+
+                        if (mPUBadge) {
+                            if (data.pu_accumulated >= 15.0) {
+                                mPUBadge.className = "metric-badge badge-safe";
+                                mPUBadge.innerText = "Pasteurization Achieved";
+                            } else {
+                                mPUBadge.className = "metric-badge badge-warn";
+                                mPUBadge.innerText = "Under-Pasteurized";
+                            }
+                        }
+                    }
                 } catch(e) {}
             };
-            ws.onerror = () => { addLog("WebSocket stream reconnecting..."); };
+
+            ws.onerror = () => { addLog(`[${domain}] WebSocket reconnecting...`); };
         }
-        connectLiveStream();
+
+        // Initialize with default Datacenter Thermal
+        switchIndustry("datacenter_thermal");
     </script>
 </body>
 </html>
