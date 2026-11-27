@@ -1,26 +1,108 @@
 from __future__ import annotations
 
 import asyncio
+from collections import defaultdict
 import hashlib
 import json
+import os
 import struct
+import time
 import uuid
 from pathlib import Path
 from typing import Any
 import jax
 import jax.numpy as jnp
 import numpy as np
-from fastapi import FastAPI, HTTPException, WebSocket
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, WebSocket, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from uwm.engine.ask import compile_mission_spec, run_ask_pipeline
 from uwm.engine.world_twin import WorldTwin, system_tick
+from uwm.packs.asteroid_sampler.pack import AsteroidPack
 from uwm.packs.datacenter_thermal.pack import DatacenterThermalPack
 from uwm.packs.beverage_thermal.pack import BeverageThermalPack
 
-app = FastAPI(title="UWM API", version="0.1.0")
+app = FastAPI(
+    title="Universal World Model (UWM) API",
+    version="3.0.0",
+    description="Enterprise JAX/SciML Digital Twin Engine with Conformal UQ and Real-Time SCADA Telemetry",
+)
+
+# ---------------------------------------------------------------------------
+# Security, CORS, Authentication & Rate Limiting Configuration
+# ---------------------------------------------------------------------------
+UWM_API_KEY = os.environ.get("UWM_API_KEY", "").strip()
+MAX_CONCURRENT_SYNTHESIS = int(os.environ.get("UWM_MAX_CONCURRENT_SYNTHESIS", "1"))
+RATE_LIMIT_ASK_PER_MIN = int(os.environ.get("UWM_RATE_LIMIT_ASK", "10"))
+RATE_LIMIT_PREDICT_PER_MIN = int(os.environ.get("UWM_RATE_LIMIT_PREDICT", "120"))
+MAX_WS_CONNECTIONS = int(os.environ.get("UWM_MAX_WS_CONNECTIONS", "50"))
+
+_SYNTHESIS_SEMAPHORE = asyncio.Semaphore(MAX_CONCURRENT_SYNTHESIS)
+_RATE_LIMIT_STORE: dict[str, list[float]] = defaultdict(list)
+_ACTIVE_WS_COUNT = 0
+
+cors_origins = [orig.strip() for orig in os.environ.get("UWM_CORS_ORIGINS", "*").split(",") if orig.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def verify_api_key(
+    request: Request,
+    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+    authorization: str | None = Header(default=None),
+    api_key_query: str | None = Query(default=None, alias="api_key"),
+) -> bool:
+    """Validate API key when UWM_API_KEY environment variable is configured."""
+    if not UWM_API_KEY:
+        # Development / Open Mode: No key required
+        return True
+
+    # Check X-API-Key header
+    if x_api_key and x_api_key == UWM_API_KEY:
+        return True
+
+    # Check Authorization: Bearer <key>
+    if authorization:
+        parts = authorization.split()
+        if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1] == UWM_API_KEY:
+            return True
+
+    # Check query parameter (convenient for browser websockets / dashboards)
+    if api_key_query and api_key_query == UWM_API_KEY:
+        return True
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Unauthorized: Missing or invalid API key. Set 'X-API-Key' header or '?api_key=' parameter.",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def check_rate_limit(request: Request, route_key: str, max_requests: int, window_seconds: float = 60.0) -> None:
+    """In-memory sliding window rate limiter per client IP."""
+    client_ip = request.client.host if request.client else "unknown"
+    key = f"{client_ip}:{route_key}"
+    now = time.time()
+
+    # Filter timestamps within sliding window
+    timestamps = [t for t in _RATE_LIMIT_STORE[key] if now - t < window_seconds]
+    if len(timestamps) >= max_requests:
+        retry_after = int(window_seconds - (now - timestamps[0])) + 1
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Rate limit exceeded: maximum {max_requests} requests per {int(window_seconds)}s for '{route_key}'.",
+            headers={"Retry-After": str(max(1, retry_after))},
+        )
+    timestamps.append(now)
+    _RATE_LIMIT_STORE[key] = timestamps
 
 
 class AskRequest(BaseModel):
@@ -134,28 +216,51 @@ def _derive_key(run_id: str, step: int) -> jax.Array:
 async def health() -> dict[str, Any]:
     return {
         "status": "ok",
-        "version": "0.1.0",
+        "version": "3.0.0",
         "device": str(jax.devices()[0]),
         "backend": jax.default_backend(),
+        "security": {
+            "auth_enabled": bool(UWM_API_KEY),
+            "max_concurrent_synthesis": MAX_CONCURRENT_SYNTHESIS,
+            "rate_limits": {
+                "ask_per_min": RATE_LIMIT_ASK_PER_MIN,
+                "predict_per_min": RATE_LIMIT_PREDICT_PER_MIN,
+                "max_ws_connections": MAX_WS_CONNECTIONS,
+            },
+        },
     }
 
 
-@app.post("/v1/ask", response_model=AskResponse)
-async def ask(req: AskRequest) -> AskResponse:
-    run_id = f"run_{uuid.uuid4().hex[:8]}"
-    run_dir = Path("runs") / run_id
-    run_dir.mkdir(parents=True, exist_ok=True)
+@app.post("/v1/ask", response_model=AskResponse, dependencies=[Depends(verify_api_key)])
+async def ask(req: AskRequest, request: Request) -> AskResponse:
+    check_rate_limit(request, "/v1/ask", max_requests=RATE_LIMIT_ASK_PER_MIN, window_seconds=60.0)
 
-    spec = compile_mission_spec(req.query, confirm=req.confirm)
-    key = jax.random.PRNGKey(42)
-    record = await asyncio.to_thread(run_ask_pipeline, spec, run_dir, key=key)
+    # Protect against compute exhaustion / memory crash via concurrency semaphore
+    try:
+        await asyncio.wait_for(_SYNTHESIS_SEMAPHORE.acquire(), timeout=5.0)
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Server at capacity: another JAX generative synthesis job is currently compiling or running. Please retry in a few moments.",
+        )
 
-    return AskResponse(
-        run_id=run_id,
-        status="done",
-        decision_json_url=f"/runs/{run_id}/decision.json",
-        report_url=f"/runs/{run_id}/report.html",
-    )
+    try:
+        run_id = f"run_{uuid.uuid4().hex[:8]}"
+        run_dir = Path("runs") / run_id
+        run_dir.mkdir(parents=True, exist_ok=True)
+
+        spec = compile_mission_spec(req.query, confirm=req.confirm)
+        key = jax.random.PRNGKey(42)
+        record = await asyncio.to_thread(run_ask_pipeline, spec, run_dir, key=key)
+
+        return AskResponse(
+            run_id=run_id,
+            status="done",
+            decision_json_url=f"/runs/{run_id}/decision.json",
+            report_url=f"/runs/{run_id}/report.html",
+        )
+    finally:
+        _SYNTHESIS_SEMAPHORE.release()
 
 
 _TELEMETRY_STEP = 0
@@ -198,7 +303,7 @@ async def get_telemetry(domain: str = "datacenter_thermal") -> dict[str, Any]:
         }
 
 
-@app.post("/v1/tick", response_model=TickResponse)
+@app.post("/v1/tick", response_model=TickResponse, dependencies=[Depends(verify_api_key)])
 async def tick(req: TickRequest) -> TickResponse:
     if req.run_id not in _ACTIVE_TWINS:
         pack = AsteroidPack()
@@ -226,7 +331,7 @@ async def tick(req: TickRequest) -> TickResponse:
     )
 
 
-@app.post("/v1/inverse-design", response_model=InverseDesignResponse)
+@app.post("/v1/inverse-design", response_model=InverseDesignResponse, dependencies=[Depends(verify_api_key)])
 async def inverse_design(req: InverseDesignRequest) -> InverseDesignResponse:
     pack = AsteroidPack()
     twin = WorldTwin(pack, key=jax.random.PRNGKey(0))
@@ -246,9 +351,10 @@ async def inverse_design(req: InverseDesignRequest) -> InverseDesignResponse:
     return InverseDesignResponse(z_opt=z_opt.tolist(), metrics=metrics)
 
 
-@app.post("/v1/surrogate/predict", response_model=SurrogatePredictResponse)
-async def surrogate_predict(req: SurrogatePredictRequest) -> SurrogatePredictResponse:
+@app.post("/v1/surrogate/predict", response_model=SurrogatePredictResponse, dependencies=[Depends(verify_api_key)])
+async def surrogate_predict(req: SurrogatePredictRequest, request: Request) -> SurrogatePredictResponse:
     """Predict physical thermal field with calibrated conformal uncertainty intervals."""
+    check_rate_limit(request, "/v1/surrogate/predict", max_requests=RATE_LIMIT_PREDICT_PER_MIN, window_seconds=60.0)
     import numpy as np
 
     q_it = req.operating_conditions.get("q_it_kw", 25.0)
@@ -278,9 +384,10 @@ async def surrogate_predict(req: SurrogatePredictRequest) -> SurrogatePredictRes
     )
 
 
-@app.post("/v1/diagnose", response_model=DiagnoseResponse)
-async def diagnose_api(req: DiagnoseRequest) -> DiagnoseResponse:
+@app.post("/v1/diagnose", response_model=DiagnoseResponse, dependencies=[Depends(verify_api_key)])
+async def diagnose_api(req: DiagnoseRequest, request: Request) -> DiagnoseResponse:
     """Diagnose cooling and plant degradation using Kalman innovation filter and CUSUM."""
+    check_rate_limit(request, "/v1/diagnose", max_requests=RATE_LIMIT_PREDICT_PER_MIN, window_seconds=60.0)
     import numpy as np
     from uwm.packs.datacenter_thermal.diagnostics import diagnose_telemetry
 
@@ -302,9 +409,10 @@ async def diagnose_api(req: DiagnoseRequest) -> DiagnoseResponse:
     )
 
 
-@app.post("/v1/calibrate", response_model=CalibrateResponse)
-async def calibrate_api(req: CalibrateRequest) -> CalibrateResponse:
+@app.post("/v1/calibrate", response_model=CalibrateResponse, dependencies=[Depends(verify_api_key)])
+async def calibrate_api(req: CalibrateRequest, request: Request) -> CalibrateResponse:
     """Compute empirical conformal quantile and verification coverage."""
+    check_rate_limit(request, "/v1/calibrate", max_requests=RATE_LIMIT_PREDICT_PER_MIN, window_seconds=60.0)
     import numpy as np
     from uwm.evaluation.metrics import compute_interval_coverage
 
@@ -325,15 +433,30 @@ async def calibrate_api(req: CalibrateRequest) -> CalibrateResponse:
 
 @app.websocket("/ws/twin")
 async def ws_twin(websocket: WebSocket) -> None:
-    await websocket.accept()
+    global _ACTIVE_WS_COUNT
     query_params = dict(websocket.query_params)
+
+    # Auth check if UWM_API_KEY is configured
+    if UWM_API_KEY:
+        k = query_params.get("api_key") or websocket.headers.get("x-api-key")
+        if k != UWM_API_KEY:
+            await websocket.close(code=1008)
+            return
+
+    # Connection limit check
+    if _ACTIVE_WS_COUNT >= MAX_WS_CONNECTIONS:
+        await websocket.close(code=1013)
+        return
+
+    await websocket.accept()
+    _ACTIVE_WS_COUNT += 1
     domain = query_params.get("domain", "datacenter_thermal")
 
-    if domain == "beverage_thermal":
-        pack = BeverageThermalPack()
-        twin = WorldTwin(pack, key=jax.random.PRNGKey(0))
-        state = pack.state_spec.make_initial_state()
-        try:
+    try:
+        if domain == "beverage_thermal":
+            pack = BeverageThermalPack()
+            twin = WorldTwin(pack, key=jax.random.PRNGKey(0))
+            state = pack.state_spec.make_initial_state()
             step = 0
             while True:
                 step += 1
@@ -358,15 +481,10 @@ async def ws_twin(websocket: WebSocket) -> None:
                 }
                 await websocket.send_json(data)
                 await asyncio.sleep(0.05)
-        except Exception:
-            pass
-        finally:
-            await websocket.close()
-    else:
-        pack = DatacenterThermalPack()
-        twin = WorldTwin(pack, key=jax.random.PRNGKey(0))
-        state = pack.state_spec.make_initial_state()
-        try:
+        else:
+            pack = DatacenterThermalPack()
+            twin = WorldTwin(pack, key=jax.random.PRNGKey(0))
+            state = pack.state_spec.make_initial_state()
             step = 0
             while True:
                 step += 1
@@ -392,10 +510,14 @@ async def ws_twin(websocket: WebSocket) -> None:
                 }
                 await websocket.send_json(data)
                 await asyncio.sleep(0.05)
+    except Exception:
+        pass
+    finally:
+        _ACTIVE_WS_COUNT = max(0, _ACTIVE_WS_COUNT - 1)
+        try:
+            await websocket.close()
         except Exception:
             pass
-        finally:
-            await websocket.close()
 
 
 @app.get("/", response_class=HTMLResponse)

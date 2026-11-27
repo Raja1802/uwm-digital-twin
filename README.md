@@ -1,24 +1,105 @@
-# Universal World Model (UWM)
+# Universal World Model (UWM) - Industrial Digital Twin
 
-A hardware-agnostic, low-power world-model engine in Python (JAX, Equinox, Diffrax, Optax).
+An enterprise scientific machine learning (SciML) world model and generative design twin built in Python with JAX, Equinox, and Diffrax.
 
-## Architecture
+Designed for sub-5ms latency edge inference, Physics-Informed Neural Networks (PINNs), conformal uncertainty quantification, and real-time SCADA telemetry assimilation.
 
-- **Digital Twin Runtime (Layers 1-8)**: physics-informed differentiable state-space engine (< 10 ms/tick, < 100k parameters).
-- **Generative Design-Build-Test-Adjust (Layers 9-11)**: latent diffusion / flow matching with physics Tweedie guidance, multi-fidelity verification, and interactive 3D Decision Records.
-- **Domain Packs**:
-  - `asteroid_sampler`: Bennu-like touch-and-go regolith collection with granular DEM oracle.
-  - `trading_sim`: Simulation-only market impact, regime-switching fair value, and kill-switch assurance.
+---
+
+## Key Capabilities
+
+- **Pure SciML Runtime**: High-throughput physics evaluations executed on CPU or GPU without external cloud LLM dependencies.
+- **Data Center Thermal Management (Track 1)**: 3D conjugate heat transfer, CRAH airflow velocity fields, and real-time ASHRAE A1 boundary compliance.
+- **Beverage Pasteurization & PHE (Track 2)**: 2D transient thermal conduction, Kern-Seaton fouling kinetics ($R_f$), and bio-sterility lethality ($PU$) tracking.
+- **Conformal Uncertainty Quantification**: Calibrated prediction intervals delivering provable 90% coverage guarantees.
+- **Real-Time Physics Streaming**: 20 Hz WebSocket streams with live interactive 3D Plotly rendering and rolling strip charts.
+- **Enterprise Security**: Built-in API key authorization, concurrency semaphores, and IP-based rate limiting.
+
+---
+
+## Architecture Overview
+
+```
+                      +-----------------------------+
+                      |   Natural Language Prompt   |
+                      +--------------+--------------+
+                                     |
+                                     v
+                      +-----------------------------+
+                      |  Mission Spec Parser (L8)   |
+                      +--------------+--------------+
+                                     |
+                                     v
+                      +-----------------------------+
+                      | Latent Diffusion Sampling   |
+                      |   + Physics Tweedie Guidance|
+                      +--------------+--------------+
+                                     |
+                                     v
+                      +-----------------------------+
+                      | Hamiltonian UDE Verification|
+                      |   + Conformal UQ Engine     |
+                      +--------------+--------------+
+                                     |
+                                     v
+                      +-----------------------------+
+                      | Real-Time Digital Twin UI   |
+                      |  - 3D Visual Twin (Plotly)  |
+                      |  - 20 Hz SCADA Strip Chart  |
+                      |  - Executive ROI Summary    |
+                      +-----------------------------+
+```
+
+---
 
 ## Quickstart
 
+### 1. Installation
+
 ```bash
-# Verify environment
-python scripts/device_check.py
+# Clone the repository
+git clone https://github.com/example/uwm.git
+cd uwm
 
-# Run tests
-pytest -v
-
-# Ask a design question
-uwm ask "design a sample collector for a 500 m asteroid, at least 60 g, contact speed below 0.2 m/s, mass below 5 kg"
+# Install with API and visualization dependencies
+pip install -e .[all]
 ```
+
+### 2. Launch the Mission Control Server
+
+```bash
+python -m uwm serve --host 127.0.0.1 --port 8000
+```
+
+Open your browser to `http://127.0.0.1:8000` to interact with the 3D twin, execute design loops, and inspect telemetry.
+
+### 3. CLI Usage
+
+```bash
+# Run a generative thermal design loop
+uwm ask "design datacenter cooling setpoints for 35 kW IT load under ASHRAE A1 limits"
+```
+
+---
+
+## Production Security & Deployment
+
+Configure environment variables for public deployment:
+
+| Variable | Description | Default |
+| :--- | :--- | :--- |
+| `UWM_API_KEY` | Secret token for endpoint protection | None (Open/Dev mode) |
+| `UWM_MAX_CONCURRENT_SYNTHESIS` | Max simultaneous JAX design loops | `1` |
+| `UWM_RATE_LIMIT_ASK` | Maximum `/v1/ask` calls per minute per IP | `10` |
+| `UWM_RATE_LIMIT_PREDICT` | Maximum surrogate predictions per minute | `120` |
+| `UWM_MAX_WS_CONNECTIONS` | Active WebSocket limit | `50` |
+| `UWM_CORS_ORIGINS` | Allowed CORS origins (comma-separated) | `*` |
+
+---
+
+## Deployment Targets
+
+- **Docker Compose**: `docker compose -f deploy/docker-compose.prod.yml up -d`
+- **Kubernetes**: `kubectl apply -f deploy/k8s/`
+- **Hugging Face Spaces**: Docker-based space templates located in `deploy/hf_spaces/`
+- **Reverse Proxy**: Ready-to-use configurations in `deploy/Caddyfile` and `deploy/nginx.conf`

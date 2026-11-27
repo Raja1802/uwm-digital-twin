@@ -1,0 +1,40 @@
+services:
+  uwm-api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: uwm-digital-twin
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - UWM_API_KEY=${UWM_API_KEY:-}
+      - UWM_MAX_CONCURRENT_SYNTHESIS=1
+      - UWM_RATE_LIMIT_ASK=10
+      - UWM_RATE_LIMIT_PREDICT=120
+      - UWM_MAX_WS_CONNECTIONS=50
+    volumes:
+      - uwm_runs:/app/runs
+      - uwm_models:/app/models
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: uwm-reverse-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN=${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - uwm-api
+
+volumes:
+  uwm_runs:
+  uwm_models:
+  caddy_data:
+  caddy_config:

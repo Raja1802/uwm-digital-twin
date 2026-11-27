@@ -25,7 +25,7 @@ def test_api_routes():
     # 3. Dashboard
     res_dash = client.get("/dashboard")
     assert res_dash.status_code == 200
-    assert "Telemetry Dashboard" in res_dash.text
+    assert "Universal World Model" in res_dash.text
 
     # 4. Surrogate predict endpoint
     res_surr = client.post("/v1/surrogate/predict", json={
