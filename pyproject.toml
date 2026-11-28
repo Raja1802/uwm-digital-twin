@@ -117,10 +117,10 @@ all = [
 uwm = "uwm.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/example/uwm"
-Documentation = "https://example.github.io/uwm"
-Repository = "https://github.com/example/uwm"
-Issues = "https://github.com/example/uwm/issues"
+Homepage = "https://github.com/Raja1802/uwm-digital-twin"
+Documentation = "https://github.com/Raja1802/uwm-digital-twin#readme"
+Repository = "https://github.com/Raja1802/uwm-digital-twin"
+Issues = "https://github.com/Raja1802/uwm-digital-twin/issues"
 
 # ---------------------------------------------------------------------------
 # Hatch build configuration

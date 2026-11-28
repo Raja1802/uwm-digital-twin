@@ -58,11 +58,11 @@ Designed for sub-5ms latency edge inference, Physics-Informed Neural Networks (P
 
 ```bash
 # Clone the repository
-git clone https://github.com/example/uwm.git
-cd uwm
+git clone https://github.com/Raja1802/uwm-digital-twin.git
+cd uwm-digital-twin
 
-# Install with API and visualization dependencies
-pip install -e .[all]
+# Install with API and visualization dependencies (quotes required in zsh/PowerShell)
+pip install -e ".[all]"
 ```
 
 ### 2. Launch the Mission Control Server
