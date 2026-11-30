@@ -1,3 +1,19 @@
+---
+language:
+- en
+license: mit
+library_name: jax
+tags:
+- sciml
+- digital-twin
+- pinn
+- equinox
+- physics-informed
+- thermal-management
+- cfd
+pipeline_tag: feature-extraction
+---
+
 # Universal World Model (UWM) - Industrial Digital Twin
 
 An enterprise scientific machine learning (SciML) world model and generative design twin built in Python with JAX, Equinox, and Diffrax.
